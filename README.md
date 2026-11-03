@@ -1,0 +1,104 @@
+﻿# SnowScout AI
+
+SnowScout AI is an EGR404 engineering project focused on mountain weather and terrain analysis. This Phase 1 foundation ships a React + TypeScript + Vite frontend with an interactive Vermont map, plus a FastAPI backend with a basic health check.
+
+## Phase 1 deliverables
+
+- `frontend/` with React, TypeScript, Vite, and `maplibre-gl`
+- Vermont-centered topographic map with zoom, rotation, pitch, and layer controls
+- 2D/3D terrain toggle backed by a public raster DEM source
+- `backend/` with FastAPI and `GET /health`
+- `requirements.txt`, `.gitignore`, and safe `.env.example` templates
+
+## Project structure
+
+```text
+SnowScout/
+├─ backend/
+│  ├─ .env.example
+│  └─ app/
+│     ├─ __init__.py
+│     └─ main.py
+├─ frontend/
+│  ├─ .env.example
+│  ├─ src/
+│  │  ├─ components/
+│  │  └─ config/
+│  └─ package.json
+└─ requirements.txt
+```
+
+## Prerequisites
+
+- Node.js 20+ with `npm`
+- A working Python 3.11+ installation
+- Windows PowerShell
+
+## Frontend setup and run (PowerShell)
+
+Open a PowerShell terminal in the repository root, then run:
+
+```powershell
+cd .\frontend
+npm install
+Copy-Item .env.example .env
+npm run dev
+```
+
+Frontend dev server:
+
+- App: `http://localhost:5173`
+
+## Backend setup and run (PowerShell)
+
+If your existing repository virtual environment already works, use it without changing it:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+pip install -r .\requirements.txt
+Copy-Item .\backend\.env.example .\backend\.env
+uvicorn backend.app.main:app --reload
+```
+
+If the existing `.venv` is unavailable on your machine and you want a fallback without modifying it, create a separate environment:
+
+```powershell
+python -m venv .backend-venv
+.\.backend-venv\Scripts\Activate.ps1
+pip install -r .\requirements.txt
+Copy-Item .\backend\.env.example .\backend\.env
+uvicorn backend.app.main:app --reload
+```
+
+Backend dev server:
+
+- API: `http://127.0.0.1:8000`
+- Health check: `http://127.0.0.1:8000/health`
+- Docs: `http://127.0.0.1:8000/docs`
+
+## Launching in VS Code
+
+1. Open the `SnowScout` folder in VS Code.
+2. Open **Terminal > New Terminal**.
+3. In terminal one, start the frontend:
+
+   ```powershell
+   cd .\frontend
+   npm run dev
+   ```
+
+4. Open a second terminal.
+5. In terminal two, activate Python and start FastAPI:
+
+   ```powershell
+   .\.venv\Scripts\Activate.ps1
+   uvicorn backend.app.main:app --reload
+   ```
+
+6. Open `http://localhost:5173` in your browser.
+
+## Notes for this phase
+
+- The frontend currently uses a topographic raster basemap and a public terrain DEM.
+- 3D mode is terrain draping, not a custom snow or forecast visualization.
+- Weather overlays, avalanche products, agent tool calls, and API integrations are intentionally out of scope for Phase 1.

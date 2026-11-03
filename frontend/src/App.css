@@ -1,0 +1,339 @@
+﻿.app-shell {
+  height: 100dvh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(320px, 380px) minmax(0, 1fr);
+  background:
+    radial-gradient(circle at top left, rgba(86, 125, 70, 0.18), transparent 32%),
+    linear-gradient(180deg, #f4f6f1 0%, #eef2eb 100%);
+  overflow: hidden;
+}
+
+.app-panel {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding: 1.5rem;
+  border-right: 1px solid rgba(38, 59, 48, 0.12);
+  background: rgba(248, 250, 245, 0.94);
+  backdrop-filter: blur(10px);
+  overflow: hidden;
+}
+
+.app-panel-scroll {
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 0.35rem;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(54, 89, 63, 0.45) rgba(54, 89, 63, 0.08);
+}
+
+.app-panel-scroll::-webkit-scrollbar {
+  width: 10px;
+}
+
+.app-panel-scroll::-webkit-scrollbar-track {
+  background: rgba(54, 89, 63, 0.08);
+  border-radius: 999px;
+}
+
+.app-panel-scroll::-webkit-scrollbar-thumb {
+  background: rgba(54, 89, 63, 0.35);
+  border-radius: 999px;
+  border: 2px solid rgba(248, 250, 245, 0.94);
+}
+
+.app-panel-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(54, 89, 63, 0.5);
+}
+
+.app-intro,
+.accordion-section {
+  border-radius: 1rem;
+  border: 1px solid rgba(38, 59, 48, 0.12);
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 12px 30px rgba(23, 33, 24, 0.08);
+}
+
+.app-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1.25rem;
+}
+
+.app-intro h1,
+.accordion-summary h2,
+.control-group h3 {
+  margin: 0;
+  color: #1e2a22;
+}
+
+.app-intro h1 {
+  font-size: clamp(2rem, 3vw, 2.8rem);
+  line-height: 1.05;
+}
+
+.app-intro p,
+.accordion-summary p,
+.accordion-content p,
+.accordion-content li,
+.control-group p {
+  color: #4f5d53;
+}
+
+.eyebrow {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #45624e;
+}
+
+.control-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.accordion-section {
+  overflow: visible;
+}
+
+.accordion-section--muted {
+  background: rgba(237, 242, 233, 0.95);
+}
+
+.accordion-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.1rem 1.25rem;
+  cursor: pointer;
+}
+
+.accordion-summary::-webkit-details-marker {
+  display: none;
+}
+
+.accordion-summary-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.accordion-summary h2 {
+  font-size: 1.05rem;
+}
+
+.accordion-summary p,
+.control-group p,
+.info-list {
+  margin: 0;
+}
+
+.accordion-indicator {
+  position: relative;
+  flex: 0 0 auto;
+  width: 1rem;
+  height: 1rem;
+}
+
+.accordion-indicator::before,
+.accordion-indicator::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0.8rem;
+  height: 0.12rem;
+  border-radius: 999px;
+  background: #36593f;
+  transform: translate(-50%, -50%);
+  transition: transform 160ms ease, opacity 160ms ease;
+}
+
+.accordion-indicator::after {
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+
+.accordion-section[open] .accordion-indicator::after {
+  opacity: 0;
+}
+
+.accordion-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 0 1.25rem 1.25rem;
+}
+
+.info-list {
+  padding-left: 1.1rem;
+}
+
+.status-pill {
+  width: fit-content;
+  border-radius: 999px;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #22442e;
+  background: rgba(87, 133, 91, 0.16);
+}
+
+.map-stage {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+.control-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.control-group h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}
+
+.toggle-button,
+.segmented-control button {
+  border: 1px solid rgba(51, 83, 63, 0.2);
+  border-radius: 0.85rem;
+  background: #f6f8f4;
+  color: #233328;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease,
+    transform 160ms ease;
+}
+
+.toggle-button {
+  padding: 0.8rem 1rem;
+  font-weight: 700;
+}
+
+.toggle-button:hover,
+.segmented-control button:hover,
+.accordion-summary:hover {
+  border-color: rgba(46, 92, 57, 0.35);
+}
+
+.toggle-button:hover,
+.segmented-control button:hover {
+  transform: translateY(-1px);
+}
+
+.toggle-button.is-active,
+.segmented-control .is-selected {
+  background: #36593f;
+  color: #f4f8f4;
+  border-color: #36593f;
+}
+
+.segmented-control {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.segmented-control button {
+  padding: 0.7rem 0.5rem;
+  font-weight: 600;
+}
+
+.segmented-control button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  transform: none;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  color: #233328;
+}
+
+.checkbox-row input {
+  width: 1rem;
+  height: 1rem;
+}
+
+.map-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.map-canvas {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.map-overlay-card {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  max-width: 320px;
+  padding: 0.85rem 1rem;
+  border-radius: 1rem;
+  background: rgba(250, 252, 248, 0.92);
+  border: 1px solid rgba(38, 59, 48, 0.12);
+  box-shadow: 0 12px 30px rgba(23, 33, 24, 0.12);
+  color: #233328;
+}
+
+.map-overlay-card span {
+  color: #4f5d53;
+}
+
+.maplibregl-ctrl-group {
+  border-radius: 0.9rem;
+  overflow: hidden;
+  box-shadow: 0 10px 24px rgba(17, 24, 18, 0.12);
+}
+
+.maplibregl-ctrl.maplibregl-ctrl-attrib {
+  border-radius: 0.9rem 0 0 0;
+  background: rgba(248, 250, 245, 0.96);
+}
+
+@media (max-width: 960px) {
+  .app-shell {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(18rem, 42dvh) minmax(0, 1fr);
+  }
+
+  .app-panel {
+    border-right: 0;
+    border-bottom: 1px solid rgba(38, 59, 48, 0.12);
+  }
+
+  .app-panel-scroll {
+    padding-right: 0.15rem;
+  }
+
+  .map-stage {
+    height: 100%;
+  }
+}

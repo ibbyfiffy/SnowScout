@@ -1,0 +1,1 @@
+﻿"""SnowScout backend package."""
