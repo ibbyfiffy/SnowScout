@@ -1,6 +1,8 @@
 ﻿from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from .weather_router import router as weather_router
+
 
 def create_app() -> FastAPI:
     app = FastAPI(
@@ -26,6 +28,8 @@ def create_app() -> FastAPI:
             "status": "ok",
             "service": "snowscout-backend",
         }
+
+    app.include_router(weather_router)
 
     return app
 

@@ -102,3 +102,26 @@ Backend dev server:
 - The frontend currently uses a topographic raster basemap and a public terrain DEM.
 - 3D mode is terrain draping, not a custom snow or forecast visualization.
 - Weather overlays, avalanche products, agent tool calls, and API integrations are intentionally out of scope for Phase 1.
+## Phase 2A weather backend
+
+Run the backend locally:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+pip install -r .\requirements.txt
+uvicorn backend.app.main:app --reload
+```
+
+Test the point forecast endpoint locally:
+
+```powershell
+Invoke-RestMethod "http://127.0.0.1:8000/api/weather/point?lat=44.42&lon=-72.85&hours=48"
+```
+
+Run backend unit tests locally:
+
+```powershell
+python -m pytest .\tests
+```
+
+The weather endpoint uses the Open-Meteo Forecast API with explicit timezone handling, Fahrenheit temperatures, mph wind speeds, and snowfall normalized to inches in the SnowScout response.
