@@ -1,5 +1,7 @@
 ﻿from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -59,3 +61,68 @@ class WeatherPointResponse(BaseModel):
     peak_hourly_wind_speed: float
     peak_hourly_wind_gust: float
     temperature_summary: TemperatureSummary
+
+
+class RequestedBounds(BaseModel):
+    north: float
+    south: float
+    east: float
+    west: float
+
+
+class GridSamplingDimensions(BaseModel):
+    rows: int
+    columns: int
+    total_requested_points: int
+
+
+class GridSampleFailure(BaseModel):
+    requested_latitude: float
+    requested_longitude: float
+    status_code: int
+    error: str
+
+
+class GridPointGeometry(BaseModel):
+    type: Literal["Point"] = "Point"
+    coordinates: tuple[float, float]
+
+
+class GridPointProperties(BaseModel):
+    requested_latitude: float
+    requested_longitude: float
+    resolved_latitude: float
+    resolved_longitude: float
+    total_forecast_snowfall: float
+    peak_hourly_wind_speed: float
+    peak_hourly_wind_gust: float
+    temperature_minimum: float
+    temperature_maximum: float
+    temperature_average: float
+
+
+class GridWeatherFeature(BaseModel):
+    type: Literal["Feature"] = "Feature"
+    geometry: GridPointGeometry
+    properties: GridPointProperties
+
+
+class GridWeatherMetadata(BaseModel):
+    requested_bounds: RequestedBounds
+    forecast_window: ForecastWindow
+    sampling_dimensions: GridSamplingDimensions
+    forecast_timezones: list[str]
+    units: WeatherUnits
+    source: str
+    source_url: str
+    timezone_note: str
+    interpolation_note: str
+    successful_points: int
+    failed_points_count: int
+    failed_points: list[GridSampleFailure]
+
+
+class WeatherGridResponse(BaseModel):
+    type: Literal["FeatureCollection"] = "FeatureCollection"
+    features: list[GridWeatherFeature]
+    metadata: GridWeatherMetadata

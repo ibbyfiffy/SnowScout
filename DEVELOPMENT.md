@@ -125,3 +125,18 @@ python -m pytest .\tests
 ```
 
 The weather endpoint uses the Open-Meteo Forecast API with explicit timezone handling, Fahrenheit temperatures, mph wind speeds, and snowfall normalized to inches in the SnowScout response.
+## Phase 2B weather grid endpoint
+
+Test the bounded grid endpoint locally:
+
+```powershell
+Invoke-RestMethod "http://127.0.0.1:8000/api/weather/grid?north=44.6&south=44.2&east=-72.4&west=-72.9&hours=48&resolution=3"
+```
+
+Run the backend test suite with verbose output:
+
+```powershell
+python -m pytest .\tests -v
+```
+
+The grid endpoint returns bounded point samples as GeoJSON. Interpolation and continuous weather surfaces are not implemented yet, so the results are not a precise mountain-scale forecast.

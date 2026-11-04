@@ -2,6 +2,7 @@
 
 import json
 import socket
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from statistics import mean
 from typing import Any
@@ -9,10 +10,18 @@ from urllib import error, parse, request
 
 from .weather_models import (
     ForecastWindow,
+    GridPointGeometry,
+    GridPointProperties,
+    GridSampleFailure,
+    GridSamplingDimensions,
+    GridWeatherFeature,
+    GridWeatherMetadata,
     HourlyForecastEntry,
+    RequestedBounds,
     RequestedCoordinates,
     ResolvedCoordinates,
     TemperatureSummary,
+    WeatherGridResponse,
     WeatherPointResponse,
     WeatherUnits,
 )
@@ -22,6 +31,7 @@ ALLOWED_HOURS = {24, 48, 72}
 TIMEOUT_SECONDS = 10
 SNOWFALL_INCHES_PER_CM = 0.3937007874
 SNOWFALL_INCHES_PER_MM = 0.03937007874
+MAX_CONCURRENT_GRID_REQUESTS = 4
 
 
 class WeatherServiceError(Exception):
@@ -48,6 +58,115 @@ class OpenMeteoWeatherService:
             requested_lat=lat,
             requested_lon=lon,
             hours=hours,
+        )
+
+    def get_grid_forecast(
+        self,
+        *,
+        north: float,
+        south: float,
+        east: float,
+        west: float,
+        hours: int,
+        resolution: int,
+    ) -> WeatherGridResponse:
+        if hours not in ALLOWED_HOURS:
+            raise WeatherServiceError(
+                f"Unsupported forecast window: {hours}. Allowed values are 24, 48, and 72 hours.",
+                status_code=422,
+            )
+
+        sample_points = self._build_sample_grid(
+            north=north,
+            south=south,
+            east=east,
+            west=west,
+            resolution=resolution,
+        )
+
+        successes: list[tuple[int, WeatherPointResponse]] = []
+        failures: list[tuple[int, GridSampleFailure]] = []
+
+        max_workers = min(MAX_CONCURRENT_GRID_REQUESTS, len(sample_points))
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            future_map = {
+                executor.submit(
+                    self.get_point_forecast,
+                    lat=latitude,
+                    lon=longitude,
+                    hours=hours,
+                ): (index, latitude, longitude)
+                for index, latitude, longitude in sample_points
+            }
+
+            for future in as_completed(future_map):
+                index, latitude, longitude = future_map[future]
+                try:
+                    point_forecast = future.result()
+                except WeatherServiceError as exc:
+                    failures.append(
+                        (
+                            index,
+                            GridSampleFailure(
+                                requested_latitude=latitude,
+                                requested_longitude=longitude,
+                                status_code=exc.status_code,
+                                error=exc.message,
+                            ),
+                        )
+                    )
+                else:
+                    successes.append((index, point_forecast))
+
+        if not successes:
+            failure = sorted(failures, key=lambda item: item[0])[0][1]
+            raise WeatherServiceError(
+                (
+                    "All grid weather samples failed. "
+                    f"First upstream error: {failure.error}"
+                ),
+                status_code=failure.status_code,
+            )
+
+        ordered_successes = [item[1] for item in sorted(successes, key=lambda item: item[0])]
+        ordered_failures = [item[1] for item in sorted(failures, key=lambda item: item[0])]
+        features = [self._build_grid_feature(point_forecast) for point_forecast in ordered_successes]
+        first_success = ordered_successes[0]
+        forecast_timezones = sorted(
+            {
+                point_forecast.forecast_window.timezone
+                for point_forecast in ordered_successes
+            }
+        )
+
+        return WeatherGridResponse(
+            features=features,
+            metadata=GridWeatherMetadata(
+                requested_bounds=RequestedBounds(
+                    north=north,
+                    south=south,
+                    east=east,
+                    west=west,
+                ),
+                forecast_window=first_success.forecast_window,
+                sampling_dimensions=GridSamplingDimensions(
+                    rows=resolution,
+                    columns=resolution,
+                    total_requested_points=len(sample_points),
+                ),
+                forecast_timezones=forecast_timezones,
+                units=first_success.units,
+                source=first_success.source,
+                source_url=first_success.source_url,
+                timezone_note=first_success.timezone_note,
+                interpolation_note=(
+                    "This response contains bounded point samples only. Interpolation and continuous "
+                    "weather surfaces are not implemented yet, so this is not a precise mountain-scale forecast."
+                ),
+                successful_points=len(ordered_successes),
+                failed_points_count=len(ordered_failures),
+                failed_points=ordered_failures,
+            ),
         )
 
     def _fetch_forecast_payload(self, *, lat: float, lon: float, hours: int) -> dict[str, Any]:
@@ -247,6 +366,58 @@ class OpenMeteoWeatherService:
         raise WeatherServiceError(
             f"Unsupported snowfall unit from Open-Meteo: {source_unit}.",
             status_code=502,
+        )
+
+    @staticmethod
+    def _build_sample_grid(
+        *,
+        north: float,
+        south: float,
+        east: float,
+        west: float,
+        resolution: int,
+    ) -> list[tuple[int, float, float]]:
+        latitudes = OpenMeteoWeatherService._linspace(start=north, stop=south, count=resolution)
+        longitudes = OpenMeteoWeatherService._linspace(start=west, stop=east, count=resolution)
+
+        sample_points: list[tuple[int, float, float]] = []
+        index = 0
+        for latitude in latitudes:
+            for longitude in longitudes:
+                sample_points.append((index, latitude, longitude))
+                index += 1
+
+        return sample_points
+
+    @staticmethod
+    def _linspace(*, start: float, stop: float, count: int) -> list[float]:
+        if count == 1:
+            return [round(start, 6)]
+
+        step = (stop - start) / (count - 1)
+        return [round(start + step * index, 6) for index in range(count)]
+
+    @staticmethod
+    def _build_grid_feature(point_forecast: WeatherPointResponse) -> GridWeatherFeature:
+        return GridWeatherFeature(
+            geometry=GridPointGeometry(
+                coordinates=(
+                    point_forecast.requested_coordinates.longitude,
+                    point_forecast.requested_coordinates.latitude,
+                )
+            ),
+            properties=GridPointProperties(
+                requested_latitude=point_forecast.requested_coordinates.latitude,
+                requested_longitude=point_forecast.requested_coordinates.longitude,
+                resolved_latitude=point_forecast.resolved_coordinates.latitude,
+                resolved_longitude=point_forecast.resolved_coordinates.longitude,
+                total_forecast_snowfall=point_forecast.total_forecast_snowfall,
+                peak_hourly_wind_speed=point_forecast.peak_hourly_wind_speed,
+                peak_hourly_wind_gust=point_forecast.peak_hourly_wind_gust,
+                temperature_minimum=point_forecast.temperature_summary.minimum,
+                temperature_maximum=point_forecast.temperature_summary.maximum,
+                temperature_average=point_forecast.temperature_summary.average,
+            ),
         )
 
 
