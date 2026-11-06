@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from typing import Annotated
 
@@ -82,6 +82,6 @@ def _validate_grid_bounds(*, north: float, south: float, east: float, west: floa
             status_code=422,
             detail=(
                 "Requested grid extent is too large. Reduce the latitude/longitude span to stay "
-                f"within {MAX_GRID_LAT_SPAN}° latitude and {MAX_GRID_LON_SPAN}° longitude."
+                f"within {MAX_GRID_LAT_SPAN} degrees latitude and {MAX_GRID_LON_SPAN} degrees longitude."
             ),
         )

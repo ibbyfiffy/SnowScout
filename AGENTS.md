@@ -1,0 +1,38 @@
+﻿# SnowScout AI agent instructions
+
+- Stack: React + TypeScript + Vite + MapLibre frontend; Python + FastAPI backend.
+- Preserve working features; prefer minimal, focused changes.
+- Consult relevant sections of README.md and DEVELOPMENT.md only when needed for the current task.
+- Inspect only files relevant to the task before editing.
+- Do not read the entire repository unless explicitly asked.
+- Prefer targeted searches over broad file scans.
+- Keep terminal output bounded and relevant.
+- Exclude these from searches unless the task requires them:
+  - `.venv/`
+  - `.backend-venv/`
+  - `node_modules/`
+  - `dist/`
+  - `build/`
+  - caches
+  - generated files
+- Prefer existing dependencies and established project patterns.
+- Avoid introducing new packages when current tools are sufficient.
+- Keep credentials, secrets, and local environment files out of Git.
+- Never fabricate weather data or avalanche danger ratings.
+- Distinguish official avalanche products from experimental analysis.
+- Assume Windows PowerShell for local commands and examples.
+- Avoid repeatedly cycling through shell approaches that already failed.
+- Before editing, confirm the exact file or small file set involved.
+- Make root-cause fixes when feasible; avoid broad refactors.
+- Do not change unrelated code to "clean things up."
+- Run relevant tests, lint, and builds for the files or area changed.
+- Fix straightforward failures caused by your changes.
+- If unrelated failures appear, report them briefly and move on.
+- Do not commit or push unless explicitly requested.
+- Do not add generated artifacts to version control.
+- Keep summaries concise and practical.
+- Final summaries should include:
+  - files changed
+  - checks passed/failed
+  - blockers or follow-ups
+- Reference `README.md` and `DEVELOPMENT.md` instead of duplicating long documentation.

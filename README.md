@@ -2,13 +2,13 @@
 
 ### 3D Mountain Weather & Agentic Terrain Explorer
 
-**EGR404 — Building Tools with Generative AI | Final Project**  
+**EGR404 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Building Tools with Generative AI | Final Project**  
 **Developer:** Ibrahim Tahoun  
-**Status:** Phase 1 foundation implemented; weather and AI features in development
+**Status:** Phases 1, 2A, 2B, and 2C completed; slope-angle overlay is the next milestone
 
-SnowScout AI is an experimental, map-first mountain weather and terrain exploration application. It combines an interactive **2D/3D topographic map**, public weather forecasts, deterministic geospatial analysis, and an **OpenAI-powered tool-using agent**. Its objective is to let users ask complex geographic questions in natural language and see the matching areas highlighted directly on a map—not merely receive a chatbot response or a list of ski resorts.
+SnowScout AI is an experimental, map-first mountain weather and terrain exploration application. It combines an interactive **2D/3D topographic map**, public weather forecasts, deterministic geospatial analysis, and an **OpenAI-powered tool-using agent**. Its objective is to let users ask complex geographic questions in natural language and see the matching areas highlighted directly on a mapÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Ânot merely receive a chatbot response or a list of ski resorts.
 
-> **Example:** “Highlight northwest-facing terrain above 3,000 feet where forecast snowfall exceeds 8 inches in the next 48 hours and winds remain below 25 mph. Explain which criteria matched and show any available official avalanche forecast coverage.”
+> **Example:** ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“Highlight northwest-facing terrain above 3,000 feet where forecast snowfall exceeds 8 inches in the next 48 hours and winds remain below 25 mph. Explain which criteria matched and show any available official avalanche forecast coverage.ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â
 
 SnowScout will translate requests like this into validated parameters, retrieve appropriate data, run Python analysis functions, and return **map-ready geographic results with traceable evidence and limitations**.
 
@@ -39,20 +39,21 @@ The primary product is a **geospatial investigation interface**. Resort discover
 
 | Area | Status | Notes |
 | --- | --- | --- |
-| React + TypeScript + Vite frontend | **Implemented — Phase 1** | Locally running frontend |
-| MapLibre map and topographic basemap | **Implemented — Phase 1** | Initial Vermont-focused map |
-| 2D/3D terrain, camera controls, pitch presets | **Implemented — Phase 1** | Interactive terrain viewer tested locally |
-| Independent-scroll, collapsible control sidebar | **Implemented — Phase 1** | Refined during initial UI testing |
-| Python FastAPI backend | **Scaffolded — Phase 1** | Basic health endpoint; frontend/backend integration to expand |
-| Open-Meteo forecast retrieval | **Planned** | Snowfall, wind, temperature |
-| Geographic forecast overlays and interpolation | **Planned** | Forecast-grid visualization with resolution labeling |
-| DEM-derived elevation, slope, and aspect | **Planned** | Separate from visual 3D terrain rendering |
-| OpenAI tool-using analysis agent | **Planned** | Multi-step tool orchestration and map highlighting |
-| Official avalanche forecast coverage layer | **Planned** | Regional forecast zones and official five-level danger scale where available |
-| Experimental weather/terrain indicators | **Planned, later milestone** | Not avalanche danger ratings |
+| React + TypeScript + Vite frontend | **Implemented - Phase 1** | Locally running frontend |
+| MapLibre map and topographic basemap | **Implemented - Phase 1** | Initial Vermont-focused map |
+| 2D/3D terrain and camera controls | **Implemented - Phase 1** | Interactive terrain viewer tested locally |
+| Independent-scroll, collapsible control sidebar | **Implemented - Phase 1** | Refined during UI testing |
+| Python FastAPI backend | **Implemented - Phase 1** | Weather endpoints and frontend/backend integration in place |
+| Open-Meteo forecast retrieval | **Implemented - Phase 2A** | Point forecasts for snowfall, wind, and temperature |
+| Geographic forecast sampling | **Implemented - Phase 2B** | Bounded geographic weather sampling with resolution labeling |
+| RainViewer radar overlay and animation | **Implemented - Phase 2C** | Observed radar timeline with timestamps, legend, attribution, and snow-color option |
+| DEM-derived elevation, slope, and aspect | **Next milestone** | Build the slope-angle overlay from DEM data |
+| OpenAI tool-using analysis agent | **Future** | Multi-step tool orchestration and map highlighting |
+| Official avalanche forecast coverage layer | **Future** | Regional forecast zones and official five-level danger scale where available |
+| Experimental weather/terrain indicators | **Future** | Not avalanche danger ratings |
 | Resort comparison, historical verification, SMS | **Optional / stretch** | Not required for the core MVP |
 
-**Phase 1 is a working mapping foundation, not yet a complete weather or AI application.**
+**Completed milestones:** Phase 1 mapping foundation, Phase 2A point forecasts, Phase 2B bounded geographic sampling, and Phase 2C RainViewer radar animation.
 
 ---
 
@@ -108,24 +109,24 @@ An investigation can involve multiple steps:
 
 **Example queries:**
 
-- “Show the areas of northern Vermont forecast to get the most snow over the next 48 hours.”
-- “Highlight north- and northwest-facing terrain above 3,000 feet with at least 6 inches of new snow and winds below 20 mph.”
-- “Compare two mountain regions using snowfall, temperature, and wind forecasts; explain the tradeoffs.”
-- “Show which of these areas has current official avalanche forecast coverage and display its published danger rating.”
+- ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“Show the areas of northern Vermont forecast to get the most snow over the next 48 hours.ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â
+- ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“Highlight north- and northwest-facing terrain above 3,000 feet with at least 6 inches of new snow and winds below 20 mph.ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â
+- ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“Compare two mountain regions using snowfall, temperature, and wind forecasts; explain the tradeoffs.ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â
+- ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“Show which of these areas has current official avalanche forecast coverage and display its published danger rating.ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â
 
 The agent's distinctive value is **tool orchestration and map control**, not a conversational summary alone. A single well-designed agent is preferable to adding unnecessary multiple agents.
 
-### 5. Avalanche and Environmental Information — Separate Layers
+### 5. Avalanche and Environmental Information ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Separate Layers
 
 SnowScout will distinguish three sources of information:
 
 | Layer | Source / method | Meaning |
 | --- | --- | --- |
-| **Official avalanche danger** | Issuing avalanche forecast center, where available | Official regional danger level (1–5), associated geographic coverage, issue/expiry metadata, and links to the original bulletin |
+| **Official avalanche danger** | Issuing avalanche forecast center, where available | Official regional danger level (1ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ5), associated geographic coverage, issue/expiry metadata, and links to the original bulletin |
 | **Terrain properties** | DEM calculations | Elevation, slope angle, aspect, and related geometry; **not** a danger rating |
 | **Experimental environmental indicators** | Weather forecasts + deterministic/experimental analysis | Conditions such as forecast snowfall, wind, and temperature changes; **not** an official or AI-generated avalanche danger score |
 
-The official North American avalanche danger categories are **1 Low, 2 Moderate, 3 Considerable, 4 High, 5 Extreme**. The application must not assign these ratings to individual slopes using an unvalidated AI or weather-only model. Where no current official rating exists, the UI will show **“No official rating available”**, not assume low risk.
+The official North American avalanche danger categories are **1 Low, 2 Moderate, 3 Considerable, 4 High, 5 Extreme**. The application must not assign these ratings to individual slopes using an unvalidated AI or weather-only model. Where no current official rating exists, the UI will show **ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“No official rating availableÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â**, not assume low risk.
 
 Official forecasts are regional and time-dependent, and do not establish the safety of a particular slope. Experimental overlays must remain visually and verbally distinct from the official forecast layer.
 
@@ -211,24 +212,24 @@ Tool results will be validated before they are displayed or summarized. The lang
 
 ---
 
-## Development Roadmap — 4–5 Weeks
+## Development Roadmap ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â 4ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ5 Weeks
 
 The goal is to reach an initial working MVP within **approximately two weeks of active development**, with the remaining time for advanced analysis, testing, and refinement. This is a development target, not a guarantee.
 
-### Week 1 — Foundation and Weather Data
+### Week 1 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Foundation and Weather Data
 
 - [x] Create React + TypeScript + Vite frontend.
 - [x] Create MapLibre 2D/3D topographic viewer.
 - [x] Add terrain controls and collapsible, independently scrolling sidebar.
 - [x] Scaffold FastAPI backend with a health endpoint.
 - [ ] Connect frontend to backend for data-driven overlays.
-- [ ] Retrieve actual Open-Meteo forecasts for a defined study region.
+- [x] Retrieve actual Open-Meteo forecasts for point requests and bounded sampled regions.
 - [ ] Display initial sampled snowfall data and forecast time selector.
 - [ ] Generate a labeled geographic snowfall overlay.
 
 **Milestone:** Interactive mountain map displaying real forecast data.
 
-### Week 2 — Agentic Geographic Filtering
+### Week 2 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Agentic Geographic Filtering
 
 - [ ] Implement typed backend tools for weather retrieval and geographic filtering.
 - [ ] Add OpenAI tool calling and validated structured parameters.
@@ -239,9 +240,9 @@ The goal is to reach an initial working MVP within **approximately two weeks of 
 
 **Milestone:** The AI agent performs verifiable geographic work and controls the map.
 
-### Week 3 — Terrain Intelligence and Avalanche Data
+### Week 3 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Terrain Intelligence and Avalanche Data
 
-- [ ] Compute DEM-derived elevation, slope, and aspect within a limited study region.
+- [ ] Build the next milestone: a DEM-derived slope-angle overlay within a limited study region.
 - [ ] Combine terrain and weather filters without conflating their resolutions.
 - [ ] Integrate official avalanche forecast coverage and danger ratings where available.
 - [ ] Display official rating source, date/expiry, and coverage boundaries.
@@ -249,7 +250,7 @@ The goal is to reach an initial working MVP within **approximately two weeks of 
 
 **Milestone:** Interactive mountain analysis with distinct weather, terrain, and official-information layers.
 
-### Week 4 — Reliability, Evaluation, and Presentation
+### Week 4 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Reliability, Evaluation, and Presentation
 
 - [ ] Verify coordinate systems, numerical outputs, and layer placement.
 - [ ] Test API failures, unavailable forecasts, unsupported regions, and expired bulletins.
@@ -258,9 +259,9 @@ The goal is to reach an initial working MVP within **approximately two weeks of 
 - [ ] Document limitations, credits, dependencies, and reproducible demonstration steps.
 - [ ] Prepare the final EGR404 report and presentation.
 
-### Week 5 — Buffer and Optional Enhancements
+### Week 5 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Buffer and Optional Enhancements
 
-- [ ] Historical forecast evaluation or additional weather models.
+- [ ] Cumulative snowfall forecast or additional weather models.
 - [ ] Resort comparison and deterministic ranking.
 - [ ] User-confirmed SMS summaries.
 - [ ] Saved queries or additional mountain regions.
@@ -295,7 +296,7 @@ The repository contains separate frontend and backend projects. Start each in it
 - Python 3.13 (or a version compatible with the project's pinned dependencies)
 - Git
 
-### Frontend — React / Vite
+### Frontend ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â React / Vite
 
 ```powershell
 cd frontend
@@ -305,7 +306,7 @@ npm run dev
 
 Open the local address printed by Vite (often `http://localhost:5173`).
 
-### Backend — FastAPI
+### Backend ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â FastAPI
 
 From the repository root, in a separate terminal:
 
@@ -336,10 +337,10 @@ SnowScout intends to use public or appropriately licensed map, terrain, weather,
 
 Potential sources include:
 
-- **OpenStreetMap / OpenTopoMap** — map features and topographic visualization.
-- **DEM terrain source / USGS elevation data where appropriate** — 3D terrain and geometric analysis.
-- **Open-Meteo** — forecast snowfall, wind, and temperature.
-- **Regional avalanche forecast centers / Avalanche.org** — official forecast zones and danger ratings where coverage exists.
+- **OpenStreetMap / OpenTopoMap** ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â map features and topographic visualization.
+- **DEM terrain source / USGS elevation data where appropriate** ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â 3D terrain and geometric analysis.
+- **Open-Meteo** ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â forecast snowfall, wind, and temperature.
+- **Regional avalanche forecast centers / Avalanche.org** ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â official forecast zones and danger ratings where coverage exists.
 
 Specific sources may vary by region and implementation stage. **No official avalanche rating will be inferred for areas without a valid official forecast.** Weather overlays are predictions, and interpolated values are not measurements of each individual slope.
 

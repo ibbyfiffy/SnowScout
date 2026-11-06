@@ -1,4 +1,4 @@
-﻿.app-shell {
+.app-shell {
   height: 100dvh;
   min-height: 100dvh;
   display: grid;
@@ -63,36 +63,24 @@
 .app-intro {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
+  gap: 0.35rem;
   padding: 1.25rem;
 }
 
 .app-intro h1,
-.accordion-summary h2,
-.control-group h3 {
+.accordion-summary h2 {
   margin: 0;
   color: #1e2a22;
 }
 
-.app-intro h1 {
-  font-size: clamp(2rem, 3vw, 2.8rem);
-  line-height: 1.05;
-}
-
-.app-intro p,
-.accordion-summary p,
-.accordion-content p,
-.accordion-content li,
-.control-group p {
-  color: #4f5d53;
-}
-
-.eyebrow {
+.eyebrow,
+.app-title {
   font-size: 0.8rem;
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: #45624e;
+  line-height: 1.2;
 }
 
 .control-stack {
@@ -103,10 +91,6 @@
 
 .accordion-section {
   overflow: visible;
-}
-
-.accordion-section--muted {
-  background: rgba(237, 242, 233, 0.95);
 }
 
 .accordion-summary {
@@ -134,10 +118,9 @@
   font-size: 1.05rem;
 }
 
-.accordion-summary p,
-.control-group p,
-.info-list {
+.accordion-summary p {
   margin: 0;
+  color: #4f5d53;
 }
 
 .accordion-indicator {
@@ -176,20 +159,6 @@
   padding: 0 1.25rem 1.25rem;
 }
 
-.info-list {
-  padding-left: 1.1rem;
-}
-
-.status-pill {
-  width: fit-content;
-  border-radius: 999px;
-  padding: 0.35rem 0.75rem;
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: #22442e;
-  background: rgba(87, 133, 91, 0.16);
-}
-
 .map-stage {
   min-width: 0;
   min-height: 0;
@@ -202,74 +171,173 @@
   gap: 0.75rem;
 }
 
-.control-group h3 {
-  margin: 0 0 0.25rem;
-  font-size: 1rem;
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
 }
 
-.toggle-button,
-.segmented-control button {
-  border: 1px solid rgba(51, 83, 63, 0.2);
-  border-radius: 0.85rem;
-  background: #f6f8f4;
+.switch-row-label {
   color: #233328;
-  transition:
-    background-color 160ms ease,
-    color 160ms ease,
-    border-color 160ms ease,
-    transform 160ms ease;
+  font-weight: 600;
 }
 
-.toggle-button {
-  padding: 0.8rem 1rem;
-  font-weight: 700;
+.switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0;
+  border: 1px solid rgba(51, 83, 63, 0.22);
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  transition: border-color 160ms ease, transform 160ms ease;
 }
 
-.toggle-button:hover,
-.segmented-control button:hover,
+.switch:hover,
 .accordion-summary:hover {
   border-color: rgba(46, 92, 57, 0.35);
 }
 
-.toggle-button:hover,
-.segmented-control button:hover {
+.switch:hover {
   transform: translateY(-1px);
 }
 
-.toggle-button.is-active,
-.segmented-control .is-selected {
+.switch:focus-visible {
+  outline: 2px solid rgba(54, 89, 63, 0.45);
+  outline-offset: 2px;
+}
+
+.switch-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 2.8rem;
+  height: 1.6rem;
+  padding: 0.15rem;
+  border-radius: 999px;
+  background: rgba(79, 93, 83, 0.18);
+  transition: background-color 160ms ease;
+}
+
+.switch-thumb {
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(23, 33, 24, 0.18);
+  transition: transform 160ms ease;
+}
+
+.switch.is-on .switch-track {
   background: #36593f;
-  color: #f4f8f4;
-  border-color: #36593f;
 }
 
-.segmented-control {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.65rem;
+.switch.is-on .switch-thumb {
+  transform: translateX(1.2rem);
 }
 
-.segmented-control button {
-  padding: 0.7rem 0.5rem;
-  font-weight: 600;
+.radar-meta {
+  margin: 0;
+  color: #4f5d53;
+  font-size: 0.84rem;
+  line-height: 1.35;
 }
 
-.segmented-control button:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-  transform: none;
+.radar-meta a {
+  color: #36593f;
+  text-decoration: none;
 }
 
-.checkbox-row {
+.radar-meta a:hover {
+  text-decoration: underline;
+}
+
+.radar-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding-top: 0.15rem;
+}
+
+.radar-controls-row {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
-  color: #233328;
+  gap: 0.75rem;
 }
 
-.checkbox-row input {
-  width: 1rem;
-  height: 1rem;
+.radar-playback-button {
+  flex: 0 0 auto;
+  min-width: 4.2rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid rgba(51, 83, 63, 0.2);
+  border-radius: 999px;
+  background: #f6f8f4;
+  color: #233328;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    transform 160ms ease;
+}
+
+.radar-playback-button:hover {
+  border-color: rgba(46, 92, 57, 0.35);
+  transform: translateY(-1px);
+}
+
+.radar-playback-button:focus-visible,
+.radar-slider:focus-visible {
+  outline: 2px solid rgba(54, 89, 63, 0.45);
+  outline-offset: 2px;
+}
+
+.radar-frame-label {
+  min-width: 0;
+  color: #4f5d53;
+  font-size: 0.82rem;
+  line-height: 1.3;
+}
+
+.radar-slider {
+  width: 100%;
+  margin: 0;
+  accent-color: #36593f;
+}
+
+.radar-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.radar-legend-bar {
+  height: 0.55rem;
+  border-radius: 999px;
+  border: 1px solid rgba(38, 59, 48, 0.1);
+  background: linear-gradient(
+    90deg,
+    #cec08796 0%,
+    #88ddeeff 16%,
+    #00a3e0ff 32%,
+    #005588ff 48%,
+    #ffaa00ff 66%,
+    #c10000ff 82%,
+    #ffaaffff 92%,
+    #ffffffff 100%
+  );
+}
+
+.radar-legend-labels {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  color: #4f5d53;
+  font-size: 0.76rem;
+  line-height: 1.2;
 }
 
 .map-shell {
@@ -318,22 +386,20 @@
   background: rgba(248, 250, 245, 0.96);
 }
 
-@media (max-width: 960px) {
-  .app-shell {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(18rem, 42dvh) minmax(0, 1fr);
-  }
+.map-provider-logo {
+  position: absolute;
+  left: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.5rem;
+  background: rgba(250, 252, 248, 0.88);
+  box-shadow: 0 8px 18px rgba(23, 33, 24, 0.12);
+}
 
-  .app-panel {
-    border-right: 0;
-    border-bottom: 1px solid rgba(38, 59, 48, 0.12);
-  }
-
-  .app-panel-scroll {
-    padding-right: 0.15rem;
-  }
-
-  .map-stage {
-    height: 100%;
-  }
+.map-provider-logo img {
+  display: block;
+  height: 24px;
 }
