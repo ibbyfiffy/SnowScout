@@ -18,7 +18,9 @@ export const terrainDemSourceId = 'terrain-dem'
 export const terrainDemSource: RasterDEMSourceSpecification = {
   type: 'raster-dem',
   url: 'https://tiles.mapterhorn.com/tilejson.json',
-  attribution: 'Elevation © Mapterhorn',
+  encoding: 'terrarium',
+  tileSize: 512,
+  attribution: 'Elevation \u00A9 Mapterhorn',
 }
 
 export const terrainHillshadeLayerId = 'terrain-hillshade'
