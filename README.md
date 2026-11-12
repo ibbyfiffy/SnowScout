@@ -1,357 +1,348 @@
+
 # SnowScout AI
 
-### 3D Mountain Weather & Agentic Terrain Explorer
+### Explore Mountain Weather and Terrain in 3D
 
-**EGR404 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Building Tools with Generative AI | Final Project**  
-**Developer:** Ibrahim Tahoun  
-**Status:** Phases 1, 2A, 2B, and 2C completed; slope-angle overlay is the next milestone
+**EGR404 Final Project** | **Status: Active Development**
 
-SnowScout AI is an experimental, map-first mountain weather and terrain exploration application. It combines an interactive **2D/3D topographic map**, public weather forecasts, deterministic geospatial analysis, and an **OpenAI-powered tool-using agent**. Its objective is to let users ask complex geographic questions in natural language and see the matching areas highlighted directly on a mapÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Ânot merely receive a chatbot response or a list of ski resorts.
+**Tech Stack:** React · TypeScript · MapLibre · Python · FastAPI
 
-> **Example:** ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“Highlight northwest-facing terrain above 3,000 feet where forecast snowfall exceeds 8 inches in the next 48 hours and winds remain below 25 mph. Explain which criteria matched and show any available official avalanche forecast coverage.ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â
+SnowScout AI is a map-first mountain exploration application combining interactive **3D terrain, weather forecasts, radar, and calculated slope data** in one interface.
 
-SnowScout will translate requests like this into validated parameters, retrieve appropriate data, run Python analysis functions, and return **map-ready geographic results with traceable evidence and limitations**.
+The project aims to answer a more useful question than *"Which ski resort should I visit?"*
 
-> **Safety and accuracy:** SnowScout is an educational prototype, not a navigation, avalanche-safety, or travel-decision system. Forecast overlays are estimates. Experimental weather/terrain indicators are **not** avalanche danger predictions. Official avalanche danger ratings are displayed only when available from an issuing forecast center; missing coverage must not be interpreted as low danger.
+**Where are the mountain conditions I'm looking for, and what does the underlying data actually show?**
 
----
+The next major feature is an **AI Investigation Assistant** capable of autonomously searching and comparing mountain locations using real data tools, explaining its findings, and connecting results directly to the map.
 
-## Problem & Motivation
-
-Mountain weather information is often fragmented across point forecasts, weather maps, topographic maps, and avalanche center bulletins. Comparing multiple locations and combining conditions such as snowfall, wind, elevation, slope, and aspect can require considerable manual work.
-
-SnowScout explores whether an AI agent can make that investigation easier by **operating real geographic tools**, while keeping numerical calculations, data provenance, and map rendering outside the language model.
-
-The primary product is a **geospatial investigation interface**. Resort discovery or rankings may be added as supporting features but are not the core objective.
-
-## Project Goals
-
-1. **Map-first experience:** Explore mountain regions on a navigable topographic map with actual 3D terrain.
-2. **Forecast visualization:** Display geographically sampled and, where appropriate, interpolated snowfall, wind, and temperature layers over selected time windows.
-3. **Terrain analysis:** Calculate elevation, slope angle, and aspect from digital elevation models (DEM) for map-based filtering.
-4. **Agentic geographic search:** Translate natural-language goals into sequences of real retrieval, analysis, and map-filter operations.
-5. **Evidence and uncertainty:** Show source data, time windows, spatial resolution, missing coverage, and distinctions between official information and experimental analysis.
-6. **Evaluation:** Test the agent's tool selection, query interpretation, numeric filtering, geographic correctness, and refusal to invent unsupported data.
+> **Project Disclaimer:** SnowScout is an educational prototype, not a navigation tool or avalanche safety system. Terrain steepness and weather conditions do not establish whether a slope is safe.
 
 ---
 
-## Current Development Status
+## Project Preview
 
-| Area | Status | Notes |
-| --- | --- | --- |
-| React + TypeScript + Vite frontend | **Implemented - Phase 1** | Locally running frontend |
-| MapLibre map and topographic basemap | **Implemented - Phase 1** | Initial Vermont-focused map |
-| 2D/3D terrain and camera controls | **Implemented - Phase 1** | Interactive terrain viewer tested locally |
-| Independent-scroll, collapsible control sidebar | **Implemented - Phase 1** | Refined during UI testing |
-| Python FastAPI backend | **Implemented - Phase 1** | Weather endpoints and frontend/backend integration in place |
-| Open-Meteo forecast retrieval | **Implemented - Phase 2A** | Point forecasts for snowfall, wind, and temperature |
-| Geographic forecast sampling | **Implemented - Phase 2B** | Bounded geographic weather sampling with resolution labeling |
-| RainViewer radar overlay and animation | **Implemented - Phase 2C** | Observed radar timeline with timestamps, legend, attribution, and snow-color option |
-| DEM-derived elevation, slope, and aspect | **Next milestone** | Build the slope-angle overlay from DEM data |
-| OpenAI tool-using analysis agent | **Future** | Multi-step tool orchestration and map highlighting |
-| Official avalanche forecast coverage layer | **Future** | Regional forecast zones and official five-level danger scale where available |
-| Experimental weather/terrain indicators | **Future** | Not avalanche danger ratings |
-| Resort comparison, historical verification, SMS | **Optional / stretch** | Not required for the core MVP |
+<!-- Add an actual application screenshot here when available. -->
+<!-- ![SnowScout Interactive Map](docs/images/snow-scout-map.png) -->
 
-**Completed milestones:** Phase 1 mapping foundation, Phase 2A point forecasts, Phase 2B bounded geographic sampling, and Phase 2C RainViewer radar animation.
+*Interactive application screenshot coming soon.*
 
 ---
 
-## Core Features
+## Current Features
 
-### 1. Interactive 2D/3D Mountain Map
+| Feature | Description | Status |
+|---------|-------------|--------|
+| **2D/3D Topographic Map** | Interactive mountain terrain with adjustable camera, pitch, and terrain controls | Complete |
+| **Weather Forecasts** | Location-specific snowfall, wind, and temperature forecasts using Open-Meteo | Complete |
+| **Geographic Weather Sampling** | Retrieve weather data across bounded geographic regions | Complete |
+| **Animated Weather Radar** | RainViewer radar animation with timeline, timestamps, legends, and optional snow coloring | Complete |
+| **Terrain Slope Overlay** | Calculate and visualize terrain slope angles across a selected 5 × 5 km study area | Complete |
+| **Interactive Slope Thresholds** | Highlight terrain exceeding a user-selected slope angle | Complete |
+| **Terrain Statistics** | Average slope, maximum slope, analyzed area, steep-area coverage, and percentage above threshold | Complete |
+| **AI Investigation Assistant** | Autonomous geographic search, data retrieval, analysis, and map-based results | Planned |
+| **Official Avalanche Information** | Display sourced regional avalanche forecasts and coverage where available | Planned |
 
-- **React + MapLibre GL JS** interface focused initially on Vermont and nearby Northeast mountain regions.
-- Topographic basemap, zoom, pan, rotation, pitch, and interactive camera controls.
-- 2D/3D terrain toggle backed by elevation tiles where a compatible source is available.
-- Collapsible sidebar sections with independent scrolling so the map stays in view.
-- Future GeoJSON/raster overlays for forecast conditions, computed terrain attributes, and query results.
+### Interactive Mountain Mapping
 
-**Important:** A visual 3D terrain model is not itself a computed slope/aspect dataset. Terrain analysis will use documented DEM processing functions with known resolution and coordinate systems.
+SnowScout uses **MapLibre GL JS** to provide an interactive topographic environment featuring:
 
-### 2. Geographic Weather Forecast Overlays
+- 2D and 3D terrain visualization
+- Camera rotation, pitch, and zoom controls
+- Selectable weather and terrain overlays
+- Geographic exploration across mountain regions
+- Collapsible control panels
 
-Use **Open-Meteo** and documented public data to visualize:
+The map serves as the central interface for weather visualization, terrain analysis, and future AI-generated geographic investigations.
 
-- Forecast snowfall accumulation for **24-, 48-, and 72-hour** windows.
-- Wind speed and, where useful, direction/gusts.
-- Temperature and other selected winter-weather variables.
-- User-adjustable thresholds, geographic bounds, and time windows.
-- Continuous color surfaces interpolated between sampled forecast locations when suitable.
+### Weather Forecasts and Radar
 
-Interpolation is a visualization and estimation technique; it does **not** increase the underlying model's actual spatial resolution or guarantee local accuracy. Overlays will disclose source, forecast time, model/grid limitations, and missing data. Elevation-aware refinements and comparisons across forecast models are later research opportunities.
+SnowScout integrates **Open-Meteo** and **RainViewer** to provide:
 
-### 3. Elevation, Slope, and Aspect Analysis
+- Location-specific snowfall forecasts
+- Temperature and wind forecasts
+- Bounded geographic weather sampling
+- Animated recent precipitation radar
+- Radar timestamps, legends, and source attribution
 
-Use digital elevation models and deterministic Python computations to:
+Weather forecasts are model estimates. Geographic sampling does not increase the underlying forecast model's spatial resolution.
 
-- Filter terrain by elevation range.
-- Calculate terrain slope angle in degrees.
-- Classify aspect (N, NE, E, SE, S, SW, W, NW) or numerical bearings.
-- Highlight geographic cells or polygons meeting combined terrain and weather criteria.
-- Show the analysis resolution and avoid claiming slope-scale forecast precision when the weather grid is much coarser.
+### Terrain Slope Analysis
 
-The first version will operate on a **limited, manageable study region** and sampled cells; broader and higher-resolution geographic coverage comes later.
+SnowScout calculates terrain slope angles using elevation data and deterministic geographic analysis.
 
-### 4. AI-Powered Geographic Investigation
+Users can:
 
-The AI agent will **select and call real application tools**, not fabricate forecast values or perform unverified arithmetic in prose.
+- Analyze terrain within a 5 × 5 km study area
+- Visualize slope angles directly on the map
+- Adjust steepness thresholds interactively
+- View average and maximum slope angles
+- Calculate analyzed terrain coverage
+- Identify the percentage of analyzed terrain exceeding a selected threshold
 
-An investigation can involve multiple steps:
+Slope statistics update from cached calculations when thresholds change, avoiding unnecessary data requests and recalculation.
 
-1. Interpret a user's region, time window, weather thresholds, and terrain constraints.
-2. Validate units, bounds, and requested analysis scope.
-3. Fetch forecast and geographic data using backend tools.
-4. Compute terrain characteristics and apply deterministic filters.
-5. Compare candidate areas and, if necessary, request additional data.
-6. Return structured map features, supporting values, explanation, and uncertainty notes.
-7. Highlight the results in the interactive 2D/3D map.
-
-**Example queries:**
-
-- ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“Show the areas of northern Vermont forecast to get the most snow over the next 48 hours.ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â
-- ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“Highlight north- and northwest-facing terrain above 3,000 feet with at least 6 inches of new snow and winds below 20 mph.ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â
-- ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“Compare two mountain regions using snowfall, temperature, and wind forecasts; explain the tradeoffs.ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â
-- ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“Show which of these areas has current official avalanche forecast coverage and display its published danger rating.ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â
-
-The agent's distinctive value is **tool orchestration and map control**, not a conversational summary alone. A single well-designed agent is preferable to adding unnecessary multiple agents.
-
-### 5. Avalanche and Environmental Information ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Separate Layers
-
-SnowScout will distinguish three sources of information:
-
-| Layer | Source / method | Meaning |
-| --- | --- | --- |
-| **Official avalanche danger** | Issuing avalanche forecast center, where available | Official regional danger level (1ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ5), associated geographic coverage, issue/expiry metadata, and links to the original bulletin |
-| **Terrain properties** | DEM calculations | Elevation, slope angle, aspect, and related geometry; **not** a danger rating |
-| **Experimental environmental indicators** | Weather forecasts + deterministic/experimental analysis | Conditions such as forecast snowfall, wind, and temperature changes; **not** an official or AI-generated avalanche danger score |
-
-The official North American avalanche danger categories are **1 Low, 2 Moderate, 3 Considerable, 4 High, 5 Extreme**. The application must not assign these ratings to individual slopes using an unvalidated AI or weather-only model. Where no current official rating exists, the UI will show **ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“No official rating availableÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â**, not assume low risk.
-
-Official forecasts are regional and time-dependent, and do not establish the safety of a particular slope. Experimental overlays must remain visually and verbally distinct from the official forecast layer.
-
-### 6. Optional Supporting Features
-
-If the core system is reliable and time remains:
-
-- Ski resort/location comparisons and deterministic user-weighted rankings.
-- Historical forecast-versus-observation comparison or model performance evaluation.
-- Saved geographic searches and query history.
-- User-confirmed Twilio SMS summaries (no unsolicited messaging).
-- Extended coverage beyond the initial Northeast study area.
+**Important:** Calculated terrain steepness is not an avalanche danger rating or a terrain-safety classification.
 
 ---
 
-## System Architecture
+## Next Major Feature: AI Investigation Assistant
+
+The next development milestone introduces an autonomous, tool-using AI assistant.
+
+Unlike a traditional chatbot that simply summarizes information, SnowScout's assistant is intended to **operate geographic analysis tools, retrieve environmental data, compare locations, and return map-based results**.
+
+### Example Investigations
+
+> "Which mountains in New Hampshire are forecast to receive the most snow this weekend?"
+
+> "Compare the snowfall and wind forecasts for several Northeast ski mountains."
+
+> "Find steep terrain in this mapped region and explain the calculated slope characteristics."
+
+### Planned Investigation Workflow
+
+1. **Interpret the request:** Identify geographic regions, forecast periods, and user-defined constraints.
+2. **Discover locations:** Identify relevant mountains or geographic areas without requiring manual map selection.
+3. **Retrieve real data:** Query weather services and available geographic datasets.
+4. **Analyze results:** Perform deterministic calculations, comparisons, and geographic filtering.
+5. **Explain findings:** Generate grounded explanations supported by retrieved measurements.
+6. **Update the map:** Display relevant locations and geographic analysis results.
+
+The AI will coordinate tools rather than invent weather measurements, geographic values, or unsupported conclusions.
+
+The long-term goal is to make complex geographic investigations accessible through natural language while maintaining transparent data sources and reproducible calculations.
+
+---
+
+## Technology Stack
+
+| Component | Technology | Purpose |
+|-----------|------------|---------|
+| Frontend | React, TypeScript, Vite | Application interface |
+| Mapping | MapLibre GL JS | Interactive 2D/3D terrain visualization |
+| Backend | Python, FastAPI | API endpoints and data processing |
+| Weather | Open-Meteo | Weather and snowfall forecasts |
+| Radar | RainViewer | Animated precipitation radar |
+| Terrain | Elevation data / DEM analysis | Slope calculations and geographic analysis |
+| AI (Planned) | OpenAI API | Natural-language investigation and tool calling |
+| Development | Git, GitHub | Version control and documentation |
+
+### System Architecture
 
 ```text
-                         USER
-                          |
-                          v
-              REACT + TYPESCRIPT UI (VITE)
-          Controls | AI Query | 2D/3D MapLibre
-                          |
-                    HTTP / JSON
-                          |
-                          v
-                    FASTAPI BACKEND
-                          |
-           +--------------+---------------+
-           |              |               |
-           v              v               v
-       OPENAI AGENT    DATA SERVICES   GEO ANALYSIS
-       Tool calling    Open-Meteo      DEM / slope
-       Query plans     Terrain data    Aspect / filters
-       Explanation    Official avy     Interpolation
-           |          bulletins            |
-           +--------------+---------------+
-                          |
-                          v
-              VALIDATED MAP-READY RESULTS
-          GeoJSON/features | values | sources
-                          |
-                          v
-               MAPLIBRE VISUALIZATION
-       Forecast layers | terrain | highlighted cells
+                 USER
+                   |
+                   v
+       REACT + TYPESCRIPT FRONTEND
+                   |
+       +-----------+-----------+
+       |           |           |
+       v           v           v
+    MAPLIBRE    WEATHER     TERRAIN
+    2D / 3D    CONTROLS    CONTROLS
+       |           |           |
+       +-----------+-----------+
+                   |
+               HTTP / JSON
+                   |
+                   v
+             FASTAPI BACKEND
+                   |
+       +-----------+-----------+
+       |           |           |
+       v           v           v
+   OPEN-METEO   GEOGRAPHIC   TERRAIN
+   FORECASTS    SAMPLING     ANALYSIS
+                   |
+                   v
+          MAP-READY RESULTS
+
+
+          PLANNED EXTENSION
+                   |
+                   v
+         OPENAI INVESTIGATION
+              ASSISTANT
+                   |
+           TOOL ORCHESTRATION
+                   |
+       +-----------+-----------+
+       |           |           |
+       v           v           v
+    LOCATION     WEATHER     TERRAIN
+    DISCOVERY    RETRIEVAL   ANALYSIS
+       |           |           |
+       +-----------+-----------+
+                   |
+                   v
+          GROUNDED RESPONSES
+          + MAP HIGHLIGHTING
 ```
 
-### Technology Stack
+---
 
-| Component | Technology | Role |
-| --- | --- | --- |
-| Frontend | **React, TypeScript, Vite** | Interactive controls and application UI |
-| Mapping | **MapLibre GL JS** | 2D/3D terrain rendering, map layers, camera controls |
-| Backend | **Python, FastAPI** | API routes, data retrieval, geospatial workflows |
-| Weather | **Open-Meteo** | Geographic forecasts and weather variables |
-| Terrain | **DEM tiles / documented elevation datasets** | Visual 3D terrain and separately computed terrain attributes |
-| Avalanche | **Official regional avalanche forecast sources** | Official ratings, polygons, validity metadata where provided |
-| AI | **OpenAI API with function/tool calling** | Natural-language interpretation and multi-step tool orchestration |
-| Numeric processing | **NumPy / Pandas; additional geospatial tools as needed** | Deterministic processing, filtering, validation |
-| Geo output | **GeoJSON / JSON** | Backend-to-map analysis results |
-| Version control | **Git / GitHub** | Milestone commits, documentation, reproducibility |
-| Optional messaging | **Twilio** | User-confirmed SMS summaries (stretch goal) |
+## Development Progress
 
-No permanent database or additional agent framework is required for the first MVP. Introduce caching, raster tooling, or higher-performance rendering only when a demonstrated feature requires it.
+### Completed Milestones
 
-### Planned Agent Tool Interfaces
+- [x] **Phase 1 — Mapping Foundation**
+  - React, TypeScript, and Vite frontend
+  - MapLibre 2D/3D terrain visualization
+  - Interactive camera and map controls
+  - Collapsible control sidebar
+  - Python FastAPI backend
 
-Provisional tools (exact names and schemas may change during implementation):
+- [x] **Phase 2A — Point Weather Forecasts**
+  - Open-Meteo integration
+  - Snowfall, temperature, and wind forecasts
+  - Location-specific forecast retrieval
 
-| Tool | Purpose |
-| --- | --- |
-| `get_map_region()` | Resolve and validate geographic bounds |
-| `fetch_weather_grid()` | Retrieve forecast values and associated timestamps/source metadata |
-| `load_terrain_data()` | Access DEM coverage in the requested area |
-| `calculate_terrain_properties()` | Compute elevation, slope angle, and aspect |
-| `filter_geographic_cells()` | Apply validated weather/terrain constraints |
-| `build_map_overlay()` | Return map-ready geographic features and styling metadata |
-| `get_official_avalanche_forecast()` | Retrieve available official danger information for a forecast zone |
-| `compare_candidate_areas()` | Deterministic comparisons grounded in retrieved values |
+- [x] **Phase 2B — Geographic Weather Sampling**
+  - Bounded regional weather sampling
+  - Geographic forecast data retrieval
+  - Forecast resolution context
 
-Tool results will be validated before they are displayed or summarized. The language model should not invent coordinates, measurements, rankings, official danger levels, or missing coverage.
+- [x] **Phase 2C — Weather Radar**
+  - RainViewer radar integration
+  - Animated radar timeline
+  - Timestamps and legends
+  - Optional snow-oriented radar coloring
+
+- [x] **AV-01 through AV-04 — Terrain Slope Analysis**
+  - Slope-angle calculations
+  - Geographic slope overlay
+  - Adjustable steepness threshold
+  - Cached terrain statistics
+  - Map reset behavior fixes and verification
+
+### Upcoming Development
+
+- [ ] **AI Investigation Assistant**
+  - Autonomous location discovery
+  - OpenAI tool calling
+  - Weather and geographic data retrieval
+  - Multi-location comparisons
+  - Data-grounded explanations
+  - Interactive map results
+
+- [ ] **Official Avalanche Information**
+  - Regional avalanche forecast coverage
+  - Official danger ratings where available
+  - Bulletin source and validity information
+  - Clear distinction between official information and experimental analysis
+
+- [ ] **Testing and Refinement**
+  - Geographic accuracy verification
+  - API failure handling
+  - AI response grounding
+  - Performance optimization
+  - Demonstration and project documentation
+
+### Optional Future Extensions
+
+- Ski resort comparison and ranking
+- Historical forecast-versus-observed snowfall analysis
+- Saved geographic investigations
+- SMS summaries using Twilio
+- Expanded geographic coverage
 
 ---
 
-## Development Roadmap ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â 4ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ5 Weeks
-
-The goal is to reach an initial working MVP within **approximately two weeks of active development**, with the remaining time for advanced analysis, testing, and refinement. This is a development target, not a guarantee.
-
-### Week 1 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Foundation and Weather Data
-
-- [x] Create React + TypeScript + Vite frontend.
-- [x] Create MapLibre 2D/3D topographic viewer.
-- [x] Add terrain controls and collapsible, independently scrolling sidebar.
-- [x] Scaffold FastAPI backend with a health endpoint.
-- [ ] Connect frontend to backend for data-driven overlays.
-- [x] Retrieve actual Open-Meteo forecasts for point requests and bounded sampled regions.
-- [ ] Display initial sampled snowfall data and forecast time selector.
-- [ ] Generate a labeled geographic snowfall overlay.
-
-**Milestone:** Interactive mountain map displaying real forecast data.
-
-### Week 2 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Agentic Geographic Filtering
-
-- [ ] Implement typed backend tools for weather retrieval and geographic filtering.
-- [ ] Add OpenAI tool calling and validated structured parameters.
-- [ ] Support multi-constraint natural-language requests.
-- [ ] Highlight matching geographic cells/areas on MapLibre.
-- [ ] Return grounded results, tool traces, and missing-data warnings.
-- [ ] Implement a small set of repeatable agent evaluation queries.
-
-**Milestone:** The AI agent performs verifiable geographic work and controls the map.
-
-### Week 3 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Terrain Intelligence and Avalanche Data
-
-- [ ] Build the next milestone: a DEM-derived slope-angle overlay within a limited study region.
-- [ ] Combine terrain and weather filters without conflating their resolutions.
-- [ ] Integrate official avalanche forecast coverage and danger ratings where available.
-- [ ] Display official rating source, date/expiry, and coverage boundaries.
-- [ ] Add clearly separate experimental weather/terrain indicators if feasible.
-
-**Milestone:** Interactive mountain analysis with distinct weather, terrain, and official-information layers.
-
-### Week 4 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Reliability, Evaluation, and Presentation
-
-- [ ] Verify coordinate systems, numerical outputs, and layer placement.
-- [ ] Test API failures, unavailable forecasts, unsupported regions, and expired bulletins.
-- [ ] Evaluate agent query parsing, tool choices, grounding, and spatial results.
-- [ ] Improve responsive UI and map performance.
-- [ ] Document limitations, credits, dependencies, and reproducible demonstration steps.
-- [ ] Prepare the final EGR404 report and presentation.
-
-### Week 5 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Buffer and Optional Enhancements
-
-- [ ] Cumulative snowfall forecast or additional weather models.
-- [ ] Resort comparison and deterministic ranking.
-- [ ] User-confirmed SMS summaries.
-- [ ] Saved queries or additional mountain regions.
-
----
-
-## Evaluation Plan
-
-A successful demonstration must do more than show an attractive map. It should provide evidence that the AI reliably uses tools and that the calculations agree with independently verifiable expectations.
-
-| Evaluation area | Proposed verification |
-| --- | --- |
-| Natural-language interpretation | Test approximately 20 varied requests with expected parameter sets |
-| Tool orchestration | Confirm the agent selects the appropriate weather, terrain, and map operations |
-| Geographic filtering | Compare highlighted features with deterministic Python reference results |
-| Weather grounding | Trace displayed values to retrieved source data, timestamps, and forecast windows |
-| Missing-data handling | Verify clear behavior for unsupported regions, absent data, and expired forecasts |
-| Avalanche separation | Verify official danger information cannot be confused with experimental indicators |
-| Frontend/backend behavior | Test map controls, overlay toggles, HTTP errors, and responsive layout |
-
-These are **planned test criteria**, not current performance claims.
-
----
-
-## Local Development
-
-The repository contains separate frontend and backend projects. Start each in its own terminal from the repository root.
+## Running SnowScout Locally
 
 ### Prerequisites
 
 - Node.js and npm
-- Python 3.13 (or a version compatible with the project's pinned dependencies)
+- Python 3.13 or a compatible version
 - Git
 
-### Frontend ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â React / Vite
+SnowScout uses separate frontend and backend development servers.
 
-```powershell
-cd frontend
-npm install
-npm run dev
-```
+### 1. Start the Backend
 
-Open the local address printed by Vite (often `http://localhost:5173`).
-
-### Backend ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â FastAPI
-
-From the repository root, in a separate terminal:
+Open PowerShell in the repository root:
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
+
 python -m pip install -r requirements.txt
+
 python -m uvicorn backend.app.main:app --reload
 ```
 
-The initial health route is typically available at `http://127.0.0.1:8000/health`.
+The backend health endpoint is available at:
 
-> The Python virtual environment only needs to be created once. Check `DEVELOPMENT.md` for additional setup notes when that file is present.
+`http://127.0.0.1:8000/health`
 
-### Credentials and GitHub Safety
+### 2. Start the Frontend
 
-- Never commit real `.env` files, API keys, access tokens, private audio, or personal data.
-- Use `.env.example`, `frontend/.env.example`, and `backend/.env.example` for safe placeholders.
-- Keep `.venv/`, `node_modules/`, build outputs, and caches out of version control.
-- API secrets belong on the Python backend; do not place private keys in browser-exposed Vite environment variables.
-- Review staged Git changes for secrets before committing or pushing.
+Open a second PowerShell terminal from the repository root:
 
----
+```powershell
+cd frontend
 
-## Data Sources, Attribution, and Limitations
+npm install
 
-SnowScout intends to use public or appropriately licensed map, terrain, weather, and avalanche-forecast data. Provider terms, coverage, attribution requirements, rate limits, and validity windows must be verified before publishing or scaling the application.
+npm run dev
+```
 
-Potential sources include:
+Open the local development address printed by Vite, typically:
 
-- **OpenStreetMap / OpenTopoMap** ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â map features and topographic visualization.
-- **DEM terrain source / USGS elevation data where appropriate** ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â 3D terrain and geometric analysis.
-- **Open-Meteo** ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â forecast snowfall, wind, and temperature.
-- **Regional avalanche forecast centers / Avalanche.org** ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â official forecast zones and danger ratings where coverage exists.
+`http://localhost:5173`
 
-Specific sources may vary by region and implementation stage. **No official avalanche rating will be inferred for areas without a valid official forecast.** Weather overlays are predictions, and interpolated values are not measurements of each individual slope.
+### API Keys and Environment Variables
 
-## Educational Disclaimer
+Keep private credentials in local environment files excluded from Git.
 
-SnowScout AI is an experimental EGR404 project for visualizing and investigating mountain weather and terrain. It is **not an avalanche prediction system, backcountry route validator, or substitute for official forecasts, field observations, training, and professional judgment**. Conditions can change rapidly, data can be incomplete, and neither a favorable forecast nor a low regional danger rating establishes that an individual location is safe.
+- Do not commit `.env` files containing credentials.
+- Never expose private API keys through frontend environment variables.
+- Store future OpenAI credentials on the backend.
+- Review staged changes for sensitive information before pushing to GitHub.
 
 ---
 
-## Project Direction
+## Data Sources and Limitations
 
-**Primary deliverable:** A real 3D mountain mapping application where a tool-using AI agent interprets natural-language requests, retrieves external data, performs deterministic geographic analysis, and highlights verifiable results on the map.
+SnowScout uses public weather and geographic datasets for educational exploration.
 
-**Secondary/optional deliverables:** Resort comparisons, forecast verification, saved analyses, and SMS messages after the main mapping and agent workflow has been demonstrated and evaluated.
+**Current data sources:**
+
+- **Open-Meteo:** Weather forecasts and meteorological variables
+- **RainViewer:** Recent precipitation radar imagery
+- **MapLibre-compatible terrain and map sources:** Geographic visualization and elevation information
+
+**Planned data sources:**
+
+- Official regional avalanche forecast centers
+- Additional geographic and terrain datasets where necessary
+
+### Important Limitations
+
+- Weather forecasts represent model predictions rather than guaranteed conditions.
+- Radar imagery and predicted snowfall represent different types of information.
+- Terrain slope accuracy depends on elevation data resolution and processing methods.
+- Forecast sampling cannot provide weather precision beyond the underlying model.
+- Avalanche forecasts are regional and time-dependent.
+- Missing official avalanche coverage must never be interpreted as low danger.
+
+**SnowScout is not intended for navigation, avalanche hazard prediction, or backcountry safety decisions.**
+
+---
+
+## About the Project
+
+SnowScout AI was developed for **EGR404 — Building Tools with Generative AI**.
+
+The project explores the intersection of:
+
+- Full-stack application development
+- Interactive geographic visualization
+- Environmental data integration
+- Deterministic terrain analysis
+- AI-powered tool orchestration
+- Natural-language geographic investigation
+
+Rather than building a chatbot that simply describes mountain conditions, SnowScout aims to demonstrate how generative AI can interact with real software tools and produce **transparent, data-grounded geographic results**.
+
+The project is actively evolving, with autonomous AI-assisted geographic investigation as its next major development milestone.
