@@ -4,6 +4,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from .avalanche_router import router as avalanche_router
 from .terrain_router import router as terrain_router
 from .weather_router import router as weather_router
+from .mountain_router import router as mountain_router
+from .investigation_router import router as investigation_router
 
 
 def create_app() -> FastAPI:
@@ -32,6 +34,8 @@ def create_app() -> FastAPI:
         }
 
     app.include_router(weather_router)
+    app.include_router(mountain_router)
+    app.include_router(investigation_router)
     app.include_router(terrain_router)
     app.include_router(avalanche_router)
 

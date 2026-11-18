@@ -36,13 +36,17 @@ export function avalancheDangerColor(feature: AvalancheForecastFeature): string 
 export function buildAvalancheOverlayGeoJSON(features: AvalancheForecastFeature[]) {
   return {
     type: 'FeatureCollection' as const,
-    features: features.map((feature) => ({
-      ...feature,
-      properties: {
-        ...feature.properties,
-        overlay_color: avalancheDangerColor(feature),
-      },
-    })),
+    features: features.map((feature) => {
+      const { id, ...featureWithoutId } = feature
+      return {
+        ...featureWithoutId,
+        ...(id === null || id === undefined ? {} : { id }),
+        properties: {
+          ...feature.properties,
+          overlay_color: avalancheDangerColor(feature),
+        },
+      }
+    }),
   }
 }
 

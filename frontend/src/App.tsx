@@ -2,7 +2,11 @@
 import { useEffect, useReducer } from 'react'
 import { ControlPanel, type RadarStatus, type SlopeOverlayStatus } from './components/ControlPanel'
 import { MapView } from './components/MapView'
+import { InvestigationAssistant } from './components/InvestigationAssistant'
 import { getAvalancheForecasts } from './lib/avalancheForecast'
+import type { InvestigationLocation } from './lib/investigation'
+import type { SnowfallOverlayState } from './lib/snowfallOverlay'
+import { initialWeatherOverlayState, toggleWeatherOverlay } from './lib/weatherOverlayState'
 import {
   initialAvalancheSelectionState,
   reduceAvalancheSelection,
@@ -18,20 +22,28 @@ import './App.css'
 function App() {
   const [isTerrainEnabled, setIsTerrainEnabled] = useState(false)
   const [isHillshadeVisible, setIsHillshadeVisible] = useState(true)
-  const [isRadarVisible, setIsRadarVisible] = useState(false)
-  const [isRadarPlaying, setIsRadarPlaying] = useState(false)
+  const [weatherOverlayState, setWeatherOverlayState] = useState(initialWeatherOverlayState)
   const [isSlopeOverlayVisible, setIsSlopeOverlayVisible] = useState(false)
+  const [snowfallStatus, setSnowfallStatus] = useState<SnowfallOverlayState>({ state: 'idle' })
   const [isAvalancheOverlayVisible, setIsAvalancheOverlayVisible] = useState(false)
-  const [selectedRadarFrameIndex, setSelectedRadarFrameIndex] = useState(0)
   const [slopeThresholdDegrees, setSlopeThresholdDegrees] = useState(25)
   const [slopeAnalyzeRequestId, setSlopeAnalyzeRequestId] = useState(0)
   const [radarStatus, setRadarStatus] = useState<RadarStatus>({ state: 'idle' })
   const [slopeOverlayStatus, setSlopeOverlayStatus] = useState<SlopeOverlayStatus>({ state: 'idle' })
   const [slopeSession, setSlopeSession] = useState<SlopeSessionState>(initialSlopeSessionState)
+  const [investigationLocations, setInvestigationLocations] = useState<InvestigationLocation[]>([])
+  const [selectedInvestigationMountainId, setSelectedInvestigationMountainId] = useState<string | null>(null)
   const [avalancheSelection, dispatchAvalancheSelection] = useReducer(
     reduceAvalancheSelection,
     initialAvalancheSelectionState,
   )
+  const { isRadarVisible, isRadarPlaying, isSnowfallVisible, snowfallHour, selectedRadarFrameIndex } = {
+    isRadarVisible: weatherOverlayState.radarVisible,
+    isRadarPlaying: weatherOverlayState.radarPlaying,
+    isSnowfallVisible: weatherOverlayState.snowfallVisible,
+    snowfallHour: weatherOverlayState.snowfallHour,
+    selectedRadarFrameIndex: weatherOverlayState.selectedRadarFrameIndex,
+  }
 
   useEffect(() => {
     let active = true
@@ -57,31 +69,23 @@ function App() {
 
   const handleRadarStatusChange = useCallback((nextStatus: RadarStatus) => {
     setRadarStatus(nextStatus)
-
-    if (typeof nextStatus.selectedFrameIndex === 'number') {
-      setSelectedRadarFrameIndex(nextStatus.selectedFrameIndex)
-    }
-
-    if (typeof nextStatus.isPlaying === 'boolean') {
-      setIsRadarPlaying(nextStatus.isPlaying)
-    }
+    setWeatherOverlayState((current) => ({
+      ...current,
+      selectedRadarFrameIndex: typeof nextStatus.selectedFrameIndex === 'number' ? nextStatus.selectedFrameIndex : current.selectedRadarFrameIndex,
+      radarPlaying: typeof nextStatus.isPlaying === 'boolean' ? nextStatus.isPlaying && current.radarVisible : current.radarPlaying,
+    }))
   }, [])
 
   const handleRadarToggle = useCallback(() => {
-    setIsRadarVisible((current) => {
-      const next = !current
-      setIsRadarPlaying(next)
-      return next
-    })
+    setWeatherOverlayState((current) => toggleWeatherOverlay(current, 'radar'))
   }, [])
 
   const handleRadarPlaybackToggle = useCallback(() => {
-    setIsRadarPlaying((current) => !current)
+    setWeatherOverlayState((current) => ({ ...current, radarPlaying: current.radarVisible && !current.radarPlaying }))
   }, [])
 
   const handleRadarFrameSelect = useCallback((nextFrameIndex: number) => {
-    setSelectedRadarFrameIndex(nextFrameIndex)
-    setIsRadarPlaying(false)
+    setWeatherOverlayState((current) => ({ ...current, selectedRadarFrameIndex: nextFrameIndex, radarPlaying: false }))
   }, [])
 
   const handleSlopeOverlayStatusChange = useCallback((nextStatus: SlopeOverlayStatus) => {
@@ -130,6 +134,9 @@ function App() {
             slopeOverlayStatus={slopeOverlayStatus}
             slopeSession={slopeSession}
             slopeThresholdDegrees={slopeThresholdDegrees}
+            isSnowfallVisible={isSnowfallVisible}
+            snowfallHour={snowfallHour}
+            snowfallStatus={snowfallStatus}
             onAnalyzeArea={handleAnalyzeArea}
             onAvalancheOverlayToggle={() => setIsAvalancheOverlayVisible((current) => !current)}
             onHillshadeToggle={() => setIsHillshadeVisible((current) => !current)}
@@ -139,6 +146,16 @@ function App() {
             onSlopeOverlayToggle={handleSlopeOverlayToggle}
             onSlopeThresholdChange={setSlopeThresholdDegrees}
             onTerrainToggle={() => setIsTerrainEnabled((current) => !current)}
+            onSnowfallToggle={() => setWeatherOverlayState((current) => toggleWeatherOverlay(current, 'snowfall'))}
+            onSnowfallHourChange={(snowfallHour) => setWeatherOverlayState((current) => ({ ...current, snowfallHour }))}
+          />
+          <InvestigationAssistant
+            selectedMountainId={selectedInvestigationMountainId}
+            onResults={(locations) => {
+              setInvestigationLocations(locations)
+              setSelectedInvestigationMountainId(null)
+            }}
+            onSelectMountain={setSelectedInvestigationMountainId}
           />
         </div>
       </aside>
@@ -151,16 +168,22 @@ function App() {
           isRadarPlaying={isRadarPlaying}
           isSlopeOverlayVisible={isSlopeOverlayVisible}
           avalancheFeatures={avalancheSelection.features}
+          investigationLocations={investigationLocations}
+          selectedInvestigationMountainId={selectedInvestigationMountainId}
           isAvalancheOverlayVisible={isAvalancheOverlayVisible}
           selectedRadarFrameIndex={selectedRadarFrameIndex}
           slopeAnalyzeRequestId={slopeAnalyzeRequestId}
           slopeOverlayStatus={slopeOverlayStatus}
           slopeSession={slopeSession}
           slopeThresholdDegrees={slopeThresholdDegrees}
+          isSnowfallVisible={isSnowfallVisible}
+          snowfallHour={snowfallHour}
           onMapLocationSelect={handleMapLocationSelect}
+          onInvestigationMountainSelect={setSelectedInvestigationMountainId}
           onRadarStatusChange={handleRadarStatusChange}
           onSlopeOverlayStatusChange={handleSlopeOverlayStatusChange}
           onSlopeSessionAction={dispatchSlopeSession}
+          onSnowfallStatusChange={setSnowfallStatus}
         />
       </main>
     </div>

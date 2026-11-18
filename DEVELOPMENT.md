@@ -125,6 +125,31 @@ python -m pytest .\tests
 ```
 
 The weather endpoint uses the Open-Meteo Forecast API with explicit timezone handling, Fahrenheit temperatures, mph wind speeds, and snowfall normalized to inches in the SnowScout response.
+
+## AI-02 investigation endpoint
+
+The backend `POST /api/investigate` endpoint uses the OpenAI Responses API with server-side function tools for the curated mountain registry and date-aware Open-Meteo comparisons. Set `OPENAI_API_KEY` in the backend process environment; `OPENAI_MODEL` is optional and defaults to `gpt-4.1-mini`. The example variables are listed in `backend/.env.example`. The backend does not load `.env` files automatically, so do not put the secret in frontend configuration.
+
+Conversation state is client-owned and request-scoped: send the returned `context` with the next request. A page refresh resets the conversation when the frontend clears that in-memory value. The agent currently covers the curated New Hampshire registry and uses `America/New_York` for relative calendar dates. Forecasts are Open-Meteo model estimates at registry coordinates, not observed summit conditions.
+
+Example PowerShell setup and request:
+
+```powershell
+$env:OPENAI_API_KEY = "your-server-side-key"
+$env:OPENAI_MODEL = "gpt-4.1-mini"
+python -m uvicorn backend.app.main:app --reload
+
+$body = @{ message = "Compare forecast snowfall on Mount Washington and Mount Adams this weekend" } | ConvertTo-Json
+$result = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/api/investigate" -ContentType "application/json" -Body $body
+$result | ConvertTo-Json -Depth 8
+```
+
+For a follow-up, send the returned context with the next request:
+
+```powershell
+$followUp = @{ message = "Which of those mountains has the lowest sustained wind?"; context = $result.context } | ConvertTo-Json -Depth 12
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/api/investigate" -ContentType "application/json" -Body $followUp
+```
 ## Phase 2B weather grid endpoint
 
 Test the bounded grid endpoint locally:

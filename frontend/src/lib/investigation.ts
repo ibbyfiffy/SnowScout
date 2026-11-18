@@ -1,0 +1,93 @@
+export type InvestigationMetric = 'snowfall' | 'wind_speed' | 'wind_gust' | 'temperature_min' | 'temperature_max'
+
+export type InvestigationContext = {
+  selected_mountain_ids: string[]
+  state_filter: string | null
+  name_filter: string | null
+  start_date: string | null
+  end_date: string | null
+  comparison_metric: InvestigationMetric
+  sort_direction: 'ascending' | 'descending' | null
+  top_n: number
+  previous_tool_results: Array<Record<string, unknown>>
+}
+
+export type InvestigationLocation = {
+  mountain_id: string
+  name: string
+  state: string
+  latitude: number
+  longitude: number
+  rank: number | null
+  ranked_metric: InvestigationMetric | null
+  ranked_value: number | null
+  requested_start_date: string | null
+  requested_end_date: string | null
+  actual_start_time: string | null
+  actual_end_time: string | null
+  timezone: string | null
+  snowfall_total_inches: number | null
+  peak_wind_mph: number | null
+  peak_gust_mph: number | null
+  temperature_min_f: number | null
+  temperature_max_f: number | null
+  source: string
+  source_url: string | null
+  model: string | null
+  limitations: string[]
+  provenance: string | null
+}
+
+export type InvestigationResponse = {
+  answer: string
+  context: InvestigationContext
+  locations: InvestigationLocation[]
+  failures: Array<Record<string, string>>
+}
+
+export type InvestigationSession = {
+  context: InvestigationContext | null
+  locations: InvestigationLocation[]
+}
+
+export const initialInvestigationSession: InvestigationSession = {
+  context: null,
+  locations: [],
+}
+
+export function replaceInvestigationSession(
+  _current: InvestigationSession,
+  response: InvestigationResponse,
+): InvestigationSession {
+  return { context: response.context, locations: response.locations }
+}
+
+export async function postInvestigation(
+  message: string,
+  context: InvestigationContext | null,
+  fetcher: typeof fetch = fetch,
+): Promise<InvestigationResponse> {
+  const response = await fetcher('/api/investigate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, context }),
+  })
+
+  const payload: unknown = await response.json().catch(() => null)
+  if (!response.ok) {
+    const detail = typeof payload === 'object' && payload !== null && 'detail' in payload
+      ? (payload as { detail?: unknown }).detail
+      : null
+    throw new Error(typeof detail === 'string' ? detail : `Investigation request failed (HTTP ${response.status}).`)
+  }
+  if (
+    typeof payload !== 'object'
+    || payload === null
+    || typeof (payload as InvestigationResponse).answer !== 'string'
+    || !Array.isArray((payload as InvestigationResponse).locations)
+    || typeof (payload as InvestigationResponse).context !== 'object'
+  ) {
+    throw new Error('Investigation service returned an invalid response.')
+  }
+  return payload as InvestigationResponse
+}

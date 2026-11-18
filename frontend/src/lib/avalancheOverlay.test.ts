@@ -44,6 +44,20 @@ test('uses neutral gray for unrated and any non-current or unknown-validity fore
   assert.equal(buildAvalancheOverlayGeoJSON([forecast(3, 'rated', 'missing')]).features[0].properties.overlay_color, neutral)
 })
 
+test('preserves valid GeoJSON feature IDs and omits nullish IDs', () => {
+  const [withNumber, withString, withNull, withUndefined] = buildAvalancheOverlayGeoJSON([
+    { ...forecast(1), id: 12 },
+    { ...forecast(2), id: 'zone-id' },
+    { ...forecast(3), id: null },
+    { ...forecast(4), id: undefined },
+  ]).features
+
+  assert.equal(withNumber.id, 12)
+  assert.equal(withString.id, 'zone-id')
+  assert.equal(Object.hasOwn(withNull, 'id'), false)
+  assert.equal(Object.hasOwn(withUndefined, 'id'), false)
+})
+
 test('uses exact fill opacity and toggles MapLibre polygon layers without removing source data', () => {
   const layers = new Map<string, { type: string; paint?: Record<string, unknown>; visibility?: string }>()
   const sourceData = new Map<string, unknown>()

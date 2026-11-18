@@ -6,6 +6,8 @@ import type { AvalancheSelectionState } from '../lib/avalancheSelection'
 import { useState, type ReactNode } from 'react'
 import { AVALANCHE_OVERLAY_LEGEND, avalancheDangerColor } from '../lib/avalancheOverlay'
 import { formatAvalancheForecastSummary } from '../lib/avalancheForecastDisplay'
+import type { SnowfallOverlayState } from '../lib/snowfallOverlay'
+import { SNOWFALL_RAMP, snowfallLegendGradient } from '../lib/snowfallOverlay'
 
 export type RadarTimelineFrame = {
   observedAtLabel: string
@@ -125,6 +127,9 @@ type ControlPanelProps = {
   slopeOverlayStatus: SlopeOverlayStatus
   slopeSession: SlopeSessionState
   slopeThresholdDegrees: number
+  isSnowfallVisible: boolean
+  snowfallHour: number
+  snowfallStatus: SnowfallOverlayState
   onAnalyzeArea: () => void
   onAvalancheOverlayToggle: () => void
   onHillshadeToggle: () => void
@@ -134,6 +139,8 @@ type ControlPanelProps = {
   onSlopeOverlayToggle: () => void
   onSlopeThresholdChange: (nextThresholdDegrees: number) => void
   onTerrainToggle: () => void
+  onSnowfallToggle: () => void
+  onSnowfallHourChange: (hour: number) => void
 }
 
 type SwitchRowProps = {
@@ -384,6 +391,9 @@ export function ControlPanel({
   slopeOverlayStatus,
   slopeSession,
   slopeThresholdDegrees,
+  isSnowfallVisible,
+  snowfallHour,
+  snowfallStatus,
   onAnalyzeArea,
   onAvalancheOverlayToggle,
   onHillshadeToggle,
@@ -393,6 +403,8 @@ export function ControlPanel({
   onSlopeOverlayToggle,
   onSlopeThresholdChange,
   onTerrainToggle,
+  onSnowfallToggle,
+  onSnowfallHourChange,
 }: ControlPanelProps) {
   return (
     <div className="control-stack" aria-label="Map controls">
@@ -482,6 +494,22 @@ export function ControlPanel({
             onRadarFrameSelect={onRadarFrameSelect}
             onRadarPlaybackToggle={onRadarPlaybackToggle}
           />
+          <SwitchRow label="Snowfall Accumulation" checked={isSnowfallVisible} onToggle={onSnowfallToggle} />
+          {isSnowfallVisible ? (
+            <div className="snowfall-controls">
+              <label className="switch-row-label" htmlFor="snowfall-hour">Accumulation through hour {snowfallHour}</label>
+              <input id="snowfall-hour" className="radar-slider" type="range" min={0} max={72} step={1} value={snowfallHour}
+                onChange={(event) => onSnowfallHourChange(Number(event.target.value))} aria-label="Snowfall accumulation forecast hour" />
+              <div className="snowfall-legend" aria-label="Snowfall accumulation legend in inches">
+                <div className="snowfall-legend-bar" style={{ background: snowfallLegendGradient() }} />
+                <div className="radar-legend-labels">{SNOWFALL_RAMP.map((stop) => <span key={stop.value}>{stop.label}</span>)}</div>
+              </div>
+              <p className="radar-meta">Interpolated Open-Meteo model forecast; not an observation or high-resolution prediction.</p>
+              {snowfallStatus.state === 'loading' ? <p className="radar-meta" role="status">Loading regional snowfall forecast…</p> : null}
+              {['empty', 'error', 'rate-limited'].includes(snowfallStatus.state) ? <p className="radar-meta" role="status">{snowfallStatus.label}</p> : null}
+              {snowfallStatus.state === 'ready' ? <p className="radar-meta" role="status">{snowfallStatus.resolutionKm} km effective spacing · {snowfallStatus.source}{snowfallStatus.model ? ` · ${snowfallStatus.model}` : ''}{snowfallStatus.failedPoints ? ` · ${snowfallStatus.failedPoints} unavailable samples` : ''}</p> : null}
+            </div>
+          ) : null}
         </div>
       </AccordionSection>
     </div>

@@ -1,10 +1,16 @@
 from __future__ import annotations
 
 from typing import Annotated
+from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from .weather_models import WeatherGridResponse, WeatherPointResponse
+from .weather_models import (
+    MountainComparisonResponse,
+    SnowfallGridResponse,
+    WeatherGridResponse,
+    WeatherPointResponse,
+)
 from .weather_service import OpenMeteoWeatherService, WeatherServiceError, get_weather_service
 
 router = APIRouter(prefix="/api/weather", tags=["weather"])
@@ -12,6 +18,40 @@ ALLOWED_HOURS = {24, 48, 72}
 MAX_GRID_RESOLUTION = 5
 MAX_GRID_LAT_SPAN = 5.0
 MAX_GRID_LON_SPAN = 5.0
+MAX_MOUNTAIN_LIMIT = 15
+
+
+@router.get("/snowfall-grid", response_model=SnowfallGridResponse)
+def get_snowfall_forecast_grid(
+    north: Annotated[float, Query(ge=-85, le=85, description="Visible northern latitude.")],
+    south: Annotated[float, Query(ge=-85, le=85, description="Visible southern latitude.")],
+    east: Annotated[float, Query(ge=-180, le=180, description="Visible eastern longitude.")],
+    west: Annotated[float, Query(ge=-180, le=180, description="Visible western longitude.")],
+    weather_service: OpenMeteoWeatherService = Depends(get_weather_service),
+) -> SnowfallGridResponse:
+    try:
+        return weather_service.get_snowfall_forecast_grid(
+            north=north, south=south, east=east, west=west,
+        )
+    except WeatherServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.get("/mountains/compare", response_model=MountainComparisonResponse)
+def compare_mountain_weather(
+    start_date: date,
+    end_date: date,
+    name: str | None = None,
+    state: str = "NH",
+    limit: int = Query(default=15, ge=1, le=MAX_MOUNTAIN_LIMIT),
+    weather_service: OpenMeteoWeatherService = Depends(get_weather_service),
+) -> MountainComparisonResponse:
+    try:
+        return weather_service.compare_mountain_forecasts(
+            start_date=start_date, end_date=end_date, name=name, state=state, limit=limit
+        )
+    except WeatherServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
 @router.get("/point", response_model=WeatherPointResponse)

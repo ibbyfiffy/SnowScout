@@ -63,6 +63,35 @@ class WeatherPointResponse(BaseModel):
     temperature_summary: TemperatureSummary
 
 
+class MountainForecastResult(BaseModel):
+    mountain_id: str
+    name: str
+    state: str
+    latitude: float
+    longitude: float
+    requested_start_date: str
+    requested_end_date: str
+    actual_start_time: str | None
+    actual_end_time: str | None
+    timezone: str | None
+    snowfall_total_inches: float | None
+    peak_wind_mph: float | None
+    peak_gust_mph: float | None
+    temperature_min_f: float | None
+    temperature_max_f: float | None
+    source: str
+    model: str | None
+    limitations: list[str]
+
+
+class MountainComparisonResponse(BaseModel):
+    requested_start_date: str
+    requested_end_date: str
+    date_semantics: str
+    rankings: list[MountainForecastResult]
+    failures: list[dict[str, str]]
+
+
 class RequestedBounds(BaseModel):
     north: float
     south: float
@@ -126,3 +155,46 @@ class WeatherGridResponse(BaseModel):
     type: Literal["FeatureCollection"] = "FeatureCollection"
     features: list[GridWeatherFeature]
     metadata: GridWeatherMetadata
+
+
+class SnowfallGridSample(BaseModel):
+    row: int
+    column: int
+    latitude: float
+    longitude: float
+    hourly_times: list[str | None]
+    hourly_snowfall_inches: list[float | None]
+
+
+class SnowfallGridFailure(BaseModel):
+    row: int
+    column: int
+    latitude: float
+    longitude: float
+    status_code: int
+    error: str
+
+
+class SnowfallGridMetadata(BaseModel):
+    requested_bounds: RequestedBounds
+    sampled_bounds: RequestedBounds
+    rows: int
+    columns: int
+    target_spacing_km: float
+    effective_spacing_km: float
+    buffer_km: float
+    forecast_hours: int
+    units: Literal["inch"] = "inch"
+    source: str
+    source_url: str
+    model: str | None
+    timezone_note: str
+    successful_points: int
+    usable_points: int
+    failed_points_count: int
+    failed_points: list[SnowfallGridFailure]
+
+
+class SnowfallGridResponse(BaseModel):
+    metadata: SnowfallGridMetadata
+    samples: list[SnowfallGridSample]

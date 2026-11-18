@@ -12,7 +12,15 @@ import {
 import { isLiveTerrainAreaPreviewMode, type SlopeSessionAction, type SlopeSessionState } from '../lib/slopeSession'
 import { syncSlopeOverlaySource } from '../lib/slopeOverlayMap'
 import { syncAvalancheOverlay } from '../lib/avalancheOverlay'
+import { AVALANCHE_FILL_LAYER_ID } from '../lib/avalancheOverlay'
+import { buildSnowfallImageUrl, createAsyncRequestGate, fetchSnowfallGrid, isSnowfallBoundsCovered, type SnowfallGrid, type SnowfallOverlayState } from '../lib/snowfallOverlay'
 import type { AvalancheForecastFeature } from '../lib/avalancheForecast'
+import type { InvestigationLocation } from '../lib/investigation'
+import {
+  INVESTIGATION_CIRCLE_LAYER_ID,
+  INVESTIGATION_LABEL_LAYER_ID,
+  syncInvestigationOverlay,
+} from '../lib/investigationOverlay'
 import {
   basemapPaintOverrides,
   basemapStyleUrl,
@@ -32,16 +40,22 @@ type MapViewProps = {
   isRadarVisible: boolean
   isSlopeOverlayVisible: boolean
   avalancheFeatures: AvalancheForecastFeature[]
+  investigationLocations: InvestigationLocation[]
+  selectedInvestigationMountainId: string | null
   isAvalancheOverlayVisible: boolean
   selectedRadarFrameIndex: number
   slopeAnalyzeRequestId: number
   slopeOverlayStatus: SlopeOverlayStatus
   slopeSession: SlopeSessionState
   slopeThresholdDegrees: number
+  isSnowfallVisible: boolean
+  snowfallHour: number
   onRadarStatusChange: (status: RadarStatus) => void
   onMapLocationSelect: (location: { latitude: number; longitude: number }) => void
+  onInvestigationMountainSelect: (mountainId: string) => void
   onSlopeOverlayStatusChange: (status: SlopeOverlayStatus) => void
   onSlopeSessionAction: (action: SlopeSessionAction) => void
+  onSnowfallStatusChange: (status: SnowfallOverlayState) => void
 }
 
 type RainViewerApiResponse = {
@@ -70,6 +84,51 @@ const RAINVIEWER_METADATA_URL = 'https://api.rainviewer.com/public/weather-maps.
 const RAINVIEWER_SOURCE_ID = 'rainviewer-radar-source'
 const TERRAIN_AREA_LAYER_ID = 'terrain-analysis-area-layer'
 const TERRAIN_AREA_SOURCE_ID = 'terrain-analysis-area-source'
+const SNOWFALL_LAYER_ID = 'snowfall-accumulation-layer'
+const SNOWFALL_SOURCE_ID = 'snowfall-accumulation-source'
+
+function syncSnowfallOverlay(map: Map, grid: SnowfallGrid | null, visible: boolean, hour: number) {
+  if (!grid || !visible) {
+    if (map.getLayer(SNOWFALL_LAYER_ID)) map.setLayoutProperty(SNOWFALL_LAYER_ID, 'visibility', 'none')
+    return
+  }
+  const b = grid.metadata.sampled_bounds
+  const coordinates: [[number, number], [number, number], [number, number], [number, number]] = [[b.west,b.north],[b.east,b.north],[b.east,b.south],[b.west,b.south]]
+  const url = buildSnowfallImageUrl(grid, hour)
+  const source = map.getSource(SNOWFALL_SOURCE_ID)
+  if (source && 'updateImage' in source) (source as { updateImage: (options: { url: string; coordinates: typeof coordinates }) => void }).updateImage({ url, coordinates })
+  else map.addSource(SNOWFALL_SOURCE_ID, { type: 'image', url, coordinates })
+  if (!map.getLayer(SNOWFALL_LAYER_ID)) {
+    const layers = map.getStyle().layers ?? []
+    const foreground = layers.find((layer) => [AVALANCHE_FILL_LAYER_ID, 'terrain-steepness-overlay-layer', INVESTIGATION_CIRCLE_LAYER_ID, INVESTIGATION_LABEL_LAYER_ID].includes(layer.id))
+      ?? layers.find((layer) => layer.type === 'symbol')
+    map.addLayer({ id: SNOWFALL_LAYER_ID, type: 'raster', source: SNOWFALL_SOURCE_ID, paint: { 'raster-opacity': 0.78, 'raster-resampling': 'linear' } }, foreground?.id)
+  }
+  map.setLayoutProperty(SNOWFALL_LAYER_ID, 'visibility', 'visible')
+  map.triggerRepaint()
+}
+
+function focusInvestigationLocations(map: Map, locations: InvestigationLocation[]) {
+  if (locations.length === 1) {
+    const [location] = locations
+    map.easeTo({ center: [location.longitude, location.latitude], zoom: 10.5, duration: 850 })
+  } else if (locations.length > 1) {
+    const bounds = new maplibregl.LngLatBounds()
+    for (const location of locations) bounds.extend([location.longitude, location.latitude])
+    const width = map.getContainer().clientWidth
+    const height = map.getContainer().clientHeight
+    map.fitBounds(bounds, {
+      padding: {
+        top: Math.min(110, height * 0.18),
+        right: Math.min(100, width * 0.12),
+        bottom: Math.min(80, height * 0.14),
+        left: Math.min(320, width * 0.32),
+      },
+      maxZoom: 11,
+      duration: 900,
+    })
+  }
+}
 
 function ensureCustomTerrainLayers(map: Map) {
   if (!map.getSource(terrainDemSourceId)) {
@@ -291,16 +350,22 @@ export function MapView({
   isRadarVisible,
   isSlopeOverlayVisible,
   avalancheFeatures,
+  investigationLocations,
+  selectedInvestigationMountainId,
   isAvalancheOverlayVisible,
   selectedRadarFrameIndex,
   slopeAnalyzeRequestId,
   slopeOverlayStatus,
   slopeSession,
   slopeThresholdDegrees,
+  isSnowfallVisible,
+  snowfallHour,
   onRadarStatusChange,
   onMapLocationSelect,
+  onInvestigationMountainSelect,
   onSlopeOverlayStatusChange,
   onSlopeSessionAction,
+  onSnowfallStatusChange,
 }: MapViewProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<Map | null>(null)
@@ -309,11 +374,15 @@ export function MapView({
   const radarFramesRef = useRef<RadarFrame[]>([])
   const radarPlayingRef = useRef(isRadarPlaying)
   const radarRequestRef = useRef<Promise<RadarFrame[]> | null>(null)
+  const radarRequestGateRef = useRef(createAsyncRequestGate())
   const radarVisibleRef = useRef(isRadarVisible)
   const selectedRadarFrameIndexRef = useRef(selectedRadarFrameIndex)
   const slopeOverlayDataRef = useRef<SlopeGridApiResponse | null>(null)
   const avalancheFeaturesRef = useRef(avalancheFeatures)
   const avalancheOverlayVisibleRef = useRef(isAvalancheOverlayVisible)
+  const investigationLocationsRef = useRef(investigationLocations)
+  const selectedInvestigationMountainIdRef = useRef(selectedInvestigationMountainId)
+  const previousInvestigationLocationsRef = useRef(investigationLocations)
   const slopeOverlayVisibleRef = useRef(isSlopeOverlayVisible)
   const slopeSessionRef = useRef(slopeSession)
   const slopeThresholdRef = useRef(slopeThresholdDegrees)
@@ -323,6 +392,64 @@ export function MapView({
   const slopeRequestSequenceRef = useRef(0)
   const slopeAbortControllerRef = useRef<AbortController | null>(null)
   const slopeErrorLabelRef = useRef<string | null>(null)
+  const snowfallVisibleRef = useRef(isSnowfallVisible)
+  const snowfallHourRef = useRef(snowfallHour)
+  const snowfallGridRef = useRef<SnowfallGrid | null>(null)
+  const snowfallAbortRef = useRef<AbortController | null>(null)
+  const snowfallRequestGateRef = useRef(createAsyncRequestGate())
+  const snowfallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const loadSnowfallRef = useRef<(force?: boolean) => Promise<void>>(async () => {})
+
+  const loadVisibleSnowfall = useCallback(async (force = false) => {
+    const map = mapRef.current
+    if (!map || !snowfallVisibleRef.current || !map.isStyleLoaded()) return
+    const bounds = map.getBounds()
+    const visibleBounds = { north: bounds.getNorth(), south: bounds.getSouth(), east: bounds.getEast(), west: bounds.getWest() }
+    const cached = snowfallGridRef.current
+    if (!force && cached && isSnowfallBoundsCovered(cached, visibleBounds)) {
+      syncSnowfallOverlay(map, cached, true, snowfallHourRef.current)
+      return
+    }
+    const sequence = snowfallRequestGateRef.current.next()
+    snowfallAbortRef.current?.abort()
+    const controller = new AbortController()
+    snowfallAbortRef.current = controller
+    onSnowfallStatusChange({ state: 'loading', label: 'Loading regional snowfall forecast…' })
+    try {
+      const grid = await fetchSnowfallGrid(visibleBounds, controller.signal)
+      if (controller.signal.aborted || !snowfallRequestGateRef.current.isCurrent(sequence) || !snowfallVisibleRef.current) return
+      snowfallGridRef.current = grid
+      syncSnowfallOverlay(map, grid, true, snowfallHourRef.current)
+      if (grid.metadata.usable_points === 0) {
+        onSnowfallStatusChange({ state: 'empty', label: 'No usable hourly snowfall forecasts are available in this area.' })
+      } else {
+        onSnowfallStatusChange({ state: 'ready', resolutionKm: grid.metadata.effective_spacing_km, source: grid.metadata.source, model: grid.metadata.model, failedPoints: grid.metadata.failed_points_count })
+      }
+    } catch (error) {
+      if (controller.signal.aborted || !snowfallRequestGateRef.current.isCurrent(sequence)) return
+      const status = (error as Error & { status?: number }).status
+      const isRateLimited = status === 429
+      onSnowfallStatusChange({ state: isRateLimited ? 'rate-limited' : 'error', label: isRateLimited ? 'Forecast service rate limit reached. Try again shortly.' : (error instanceof Error ? error.message : 'Regional snowfall forecast is unavailable.') })
+    }
+  }, [onSnowfallStatusChange])
+
+  useEffect(() => { snowfallVisibleRef.current = isSnowfallVisible }, [isSnowfallVisible])
+  useEffect(() => { snowfallHourRef.current = snowfallHour }, [snowfallHour])
+  useEffect(() => { loadSnowfallRef.current = loadVisibleSnowfall }, [loadVisibleSnowfall])
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map?.isStyleLoaded()) return
+    syncSnowfallOverlay(map, snowfallGridRef.current, isSnowfallVisible, snowfallHour)
+  }, [isSnowfallVisible, snowfallHour])
+  useEffect(() => {
+    if (!isSnowfallVisible) {
+      snowfallAbortRef.current?.abort()
+      snowfallRequestGateRef.current.invalidate()
+      onSnowfallStatusChange({ state: 'idle' })
+      return
+    }
+    void loadVisibleSnowfall()
+  }, [isSnowfallVisible, loadVisibleSnowfall, onSnowfallStatusChange])
 
   const publishReadyStatus = useCallback(
     (frameIndex: number, playing: boolean) => {
@@ -540,6 +667,31 @@ export function MapView({
   }, [avalancheFeatures, isAvalancheOverlayVisible])
 
   useEffect(() => {
+    const locationsChanged = previousInvestigationLocationsRef.current !== investigationLocations
+    previousInvestigationLocationsRef.current = investigationLocations
+    investigationLocationsRef.current = investigationLocations
+    selectedInvestigationMountainIdRef.current = selectedInvestigationMountainId
+    const map = mapRef.current
+    if (!map?.isStyleLoaded()) return
+
+    syncInvestigationOverlay(map, investigationLocations, selectedInvestigationMountainId)
+    if (locationsChanged) {
+      focusInvestigationLocations(map, investigationLocations)
+      return
+    }
+    if (selectedInvestigationMountainId) {
+      const location = investigationLocations.find((item) => item.mountain_id === selectedInvestigationMountainId)
+      if (location) {
+        map.easeTo({
+          center: [location.longitude, location.latitude],
+          zoom: Math.min(11, Math.max(9.5, map.getZoom())),
+          duration: 750,
+        })
+      }
+    }
+  }, [investigationLocations, selectedInvestigationMountainId])
+
+  useEffect(() => {
     terrainEnabledRef.current = isTerrainEnabled
   }, [isTerrainEnabled])
 
@@ -567,6 +719,10 @@ export function MapView({
     map.addControl(new maplibregl.AttributionControl({ compact: false }), 'bottom-right')
 
     const handleMoveEnd = () => {
+      if (snowfallVisibleRef.current) {
+        if (snowfallTimerRef.current) clearTimeout(snowfallTimerRef.current)
+        snowfallTimerRef.current = setTimeout(() => { void loadSnowfallRef.current() }, 250)
+      }
       if (!slopeOverlayVisibleRef.current) {
         return
       }
@@ -597,6 +753,17 @@ export function MapView({
     }
 
     const handleMapClick = (event: maplibregl.MapMouseEvent) => {
+      const markerLayers = [INVESTIGATION_CIRCLE_LAYER_ID, INVESTIGATION_LABEL_LAYER_ID]
+        .filter((layerId) => map.getLayer(layerId))
+      const markerFeatures = markerLayers.length
+        ? map.queryRenderedFeatures(event.point, { layers: markerLayers })
+        : []
+      const markerId = markerFeatures[0]?.properties?.mountain_id
+      if (typeof markerId === 'string') {
+        event.preventDefault()
+        onInvestigationMountainSelect(markerId)
+        return
+      }
       onMapLocationSelect({
         latitude: event.lngLat.lat,
         longitude: event.lngLat.lng,
@@ -610,10 +777,17 @@ export function MapView({
       syncTerrainMode(map, terrainEnabledRef.current)
       syncRadarLayer(map, null, false)
       syncAvalancheOverlay(map, avalancheFeaturesRef.current, avalancheOverlayVisibleRef.current)
+      syncInvestigationOverlay(
+        map,
+        investigationLocationsRef.current,
+        selectedInvestigationMountainIdRef.current,
+      )
+      focusInvestigationLocations(map, investigationLocationsRef.current)
       draftTerrainCenterRef.current = updateDraftTerrainCenterFromMap(map)
       syncTerrainBoundaryRef.current()
       syncSlopeOverlayRef.current(slopeThresholdRef.current)
       publishSlopeOverlayStatusRef.current()
+      if (snowfallVisibleRef.current) void loadSnowfallRef.current()
     })
 
     map.on('move', handleMove)
@@ -633,10 +807,12 @@ export function MapView({
       map.off('moveend', handleMoveEnd)
       map.off('click', handleMapClick)
       slopeAbortControllerRef.current?.abort()
+      snowfallAbortRef.current?.abort()
+      if (snowfallTimerRef.current) clearTimeout(snowfallTimerRef.current)
       map.remove()
       mapRef.current = null
     }
-  }, [onMapLocationSelect, updateDraftTerrainCenterFromMap])
+  }, [onMapLocationSelect, onInvestigationMountainSelect, updateDraftTerrainCenterFromMap])
 
   useEffect(() => {
     const map = mapRef.current
@@ -819,15 +995,14 @@ export function MapView({
   useEffect(() => {
     const map = mapRef.current
 
-    if (!map || !map.isStyleLoaded()) {
-      return
-    }
-
     if (!isRadarVisible) {
-      syncRadarLayer(map, null, false)
+      radarRequestGateRef.current.invalidate()
+      if (map?.isStyleLoaded()) syncRadarLayer(map, null, false)
       onRadarStatusChange({ isPlaying: false, state: 'idle' })
       return
     }
+
+    if (!map || !map.isStyleLoaded()) return
 
     const now = Date.now()
     if (
@@ -861,8 +1036,10 @@ export function MapView({
         })
     }
 
+    const requestId = radarRequestGateRef.current.next()
     void radarRequestRef.current
       .then((radarFrames) => {
+        if (!radarRequestGateRef.current.isCurrent(requestId) || !radarVisibleRef.current) return
         if (!mapRef.current || !mapRef.current.isStyleLoaded()) {
           return
         }
@@ -909,6 +1086,7 @@ export function MapView({
         )
       })
       .catch(() => {
+        if (!radarRequestGateRef.current.isCurrent(requestId) || !radarVisibleRef.current) return
         if (!mapRef.current) {
           return
         }

@@ -1,7 +1,10 @@
 ﻿from __future__ import annotations
 
 import json
+import math
 import socket
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from statistics import mean
@@ -24,7 +27,14 @@ from .weather_models import (
     WeatherGridResponse,
     WeatherPointResponse,
     WeatherUnits,
+    MountainComparisonResponse,
+    MountainForecastResult,
+    SnowfallGridFailure,
+    SnowfallGridMetadata,
+    SnowfallGridResponse,
+    SnowfallGridSample,
 )
+from .mountain_registry import MOUNTAINS, Mountain, search_mountains
 
 OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 ALLOWED_HOURS = {24, 48, 72}
@@ -32,13 +42,23 @@ TIMEOUT_SECONDS = 10
 SNOWFALL_INCHES_PER_CM = 0.3937007874
 SNOWFALL_INCHES_PER_MM = 0.03937007874
 MAX_CONCURRENT_GRID_REQUESTS = 4
+MAX_MOUNTAIN_CANDIDATES = 15
+SNOWFALL_GRID_TARGET_SPACING_KM = 5.0
+SNOWFALL_GRID_BUFFER_KM = 6.0
+MAX_SNOWFALL_GRID_SAMPLES = 96
+MAX_CONCURRENT_SNOWFALL_REQUESTS = 6
+SNOWFALL_FORECAST_HOURS = 73
+MAX_SNOWFALL_GRID_SPAN_DEGREES = 20.0
 
 
 class WeatherServiceError(Exception):
-    def __init__(self, message: str, *, status_code: int = 502) -> None:
+    def __init__(
+        self, message: str, *, status_code: int = 502, upstream_status_code: int | None = None
+    ) -> None:
         super().__init__(message)
         self.message = message
         self.status_code = status_code
+        self.upstream_status_code = upstream_status_code
 
 
 @dataclass(slots=True)
@@ -59,6 +79,56 @@ class OpenMeteoWeatherService:
             requested_lon=lon,
             hours=hours,
         )
+
+    def compare_mountain_forecasts(
+        self, *, start_date: date, end_date: date, name: str | None = None,
+        state: str | None = None, limit: int = 15, mountain_ids: list[str] | None = None,
+    ) -> MountainComparisonResponse:
+        if start_date > end_date:
+            raise WeatherServiceError("start_date must be on or before end_date.", status_code=422)
+        # The current curated registry is New Hampshire; date limits align with its
+        # Open-Meteo auto timezone and with the local calendar-day selection below.
+        today = datetime.now(ZoneInfo("America/New_York")).date()
+        if start_date < today:
+            raise WeatherServiceError("Past forecast dates are unsupported.", status_code=422)
+        if end_date > today + timedelta(days=15):
+            raise WeatherServiceError("Forecast dates must fall within the next 16 calendar days.", status_code=422)
+        if mountain_ids is None:
+            candidates = search_mountains(name=name, state=state, limit=min(max(limit, 1), MAX_MOUNTAIN_CANDIDATES))
+        else:
+            registry = {mountain.id: mountain for mountain in MOUNTAINS}
+            if any(mountain_id not in registry for mountain_id in mountain_ids):
+                raise WeatherServiceError("One or more mountain IDs are not in the curated registry.", status_code=422)
+            candidates = [registry[mountain_id] for mountain_id in dict.fromkeys(mountain_ids)][:MAX_MOUNTAIN_CANDIDATES]
+        results: list[MountainForecastResult] = []
+        failures: list[dict[str, str]] = []
+        for mountain in candidates:
+            try:
+                payload = self._fetch_date_forecast_payload(mountain=mountain)
+                results.append(summarize_mountain_forecast(
+                    mountain=mountain, payload=payload, start_date=start_date, end_date=end_date
+                ))
+            except WeatherServiceError as exc:
+                failures.append({"mountain_id": mountain.id, "error": exc.message})
+        ranked = sorted(
+            (item for item in results if item.snowfall_total_inches is not None),
+            key=lambda item: (-item.snowfall_total_inches, item.mountain_id),
+        )
+        unranked = [item for item in results if item.snowfall_total_inches is None]
+        return MountainComparisonResponse(
+            requested_start_date=start_date.isoformat(), requested_end_date=end_date.isoformat(),
+            date_semantics="Inclusive mountain-local calendar dates; snowfall sums hourly values whose local date is within the requested interval.",
+            rankings=ranked + unranked, failures=failures,
+        )
+
+    def _fetch_date_forecast_payload(self, *, mountain: Mountain) -> dict[str, Any]:
+        query = parse.urlencode({
+            "latitude": mountain.latitude, "longitude": mountain.longitude,
+            "hourly": "snowfall,temperature_2m,wind_speed_10m,wind_gusts_10m",
+            "forecast_days": 16, "temperature_unit": "fahrenheit", "wind_speed_unit": "mph",
+            "precipitation_unit": "inch", "timezone": "auto",
+        })
+        return self._request_payload(query)
 
     def get_grid_forecast(
         self,
@@ -169,6 +239,200 @@ class OpenMeteoWeatherService:
             ),
         )
 
+    def get_snowfall_forecast_grid(
+        self, *, north: float, south: float, east: float, west: float,
+        buffer_km: float = SNOWFALL_GRID_BUFFER_KM,
+    ) -> SnowfallGridResponse:
+        if north <= south or east <= west:
+            raise WeatherServiceError("north/east bounds must exceed south/west bounds.", status_code=422)
+        if north - south > MAX_SNOWFALL_GRID_SPAN_DEGREES or east - west > MAX_SNOWFALL_GRID_SPAN_DEGREES:
+            raise WeatherServiceError(
+                f"Requested snowfall viewport is too large; zoom in below {MAX_SNOWFALL_GRID_SPAN_DEGREES:g} degrees per axis.",
+                status_code=422,
+            )
+        if not 0 <= buffer_km <= 10:
+            raise WeatherServiceError("Snowfall grid buffer must be between 0 and 10 km.", status_code=422)
+
+        sampled_bounds = self._buffer_snowfall_bounds(
+            north=north, south=south, east=east, west=west, buffer_km=buffer_km,
+        )
+        rows, columns, spacing_km = self._snowfall_grid_dimensions(
+            bounds=sampled_bounds,
+            target_spacing_km=SNOWFALL_GRID_TARGET_SPACING_KM,
+            max_samples=MAX_SNOWFALL_GRID_SAMPLES,
+        )
+        points = self._build_snowfall_sample_grid(
+            bounds=sampled_bounds, rows=rows, columns=columns,
+        )
+        output: list[SnowfallGridSample | None] = [None] * len(points)
+        failures: list[SnowfallGridFailure] = []
+        success_count = 0
+        model_name: str | None = None
+
+        with ThreadPoolExecutor(max_workers=min(MAX_CONCURRENT_SNOWFALL_REQUESTS, len(points))) as executor:
+            future_map = {
+                executor.submit(self._fetch_snowfall_hourly, latitude=lat, longitude=lon):
+                    (index, row, column, lat, lon)
+                for index, row, column, lat, lon in points
+            }
+            for future in as_completed(future_map):
+                index, row, column, lat, lon = future_map[future]
+                try:
+                    hourly_times, snowfall_values, returned_model = future.result()
+                except WeatherServiceError as exc:
+                    failures.append(SnowfallGridFailure(
+                        row=row, column=column, latitude=lat, longitude=lon,
+                        status_code=exc.upstream_status_code or exc.status_code, error=exc.message,
+                    ))
+                    output[index] = SnowfallGridSample(
+                        row=row, column=column, latitude=lat, longitude=lon,
+                        hourly_times=[None] * SNOWFALL_FORECAST_HOURS,
+                        hourly_snowfall_inches=[None] * SNOWFALL_FORECAST_HOURS,
+                    )
+                else:
+                    success_count += 1
+                    model_name = model_name or returned_model
+                    output[index] = SnowfallGridSample(
+                        row=row, column=column, latitude=lat, longitude=lon,
+                        hourly_times=hourly_times,
+                        hourly_snowfall_inches=snowfall_values,
+                    )
+
+        if success_count == 0:
+            if failures and any(item.status_code == 429 for item in failures):
+                raise WeatherServiceError(
+                    "Open-Meteo rate limit reached while loading the snowfall grid.", status_code=429,
+                    upstream_status_code=429,
+                )
+            first_error = failures[0].error if failures else "No snowfall samples were generated."
+            raise WeatherServiceError(f"All snowfall grid samples failed. {first_error}", status_code=502)
+
+        samples = [sample for sample in output if sample is not None]
+        return SnowfallGridResponse(
+            metadata=SnowfallGridMetadata(
+                requested_bounds={"north": north, "south": south, "east": east, "west": west},
+                sampled_bounds=sampled_bounds,
+                rows=rows,
+                columns=columns,
+                target_spacing_km=SNOWFALL_GRID_TARGET_SPACING_KM,
+                effective_spacing_km=round(spacing_km, 2),
+                buffer_km=buffer_km,
+                forecast_hours=SNOWFALL_FORECAST_HOURS,
+                source="Open-Meteo Forecast API",
+                source_url=OPEN_METEO_FORECAST_URL,
+                model=model_name,
+                timezone_note=(
+                    "Hourly timestamps are preserved in each point's Open-Meteo auto timezone. "
+                    "Timeline values use forecast-hour indices 0 through 72 from each point's first returned hour."
+                ),
+                successful_points=success_count,
+                usable_points=sum(
+                    any(value is not None for value in sample.hourly_snowfall_inches)
+                    for sample in samples
+                ),
+                failed_points_count=len(failures),
+                failed_points=sorted(failures, key=lambda item: (item.row, item.column)),
+            ),
+            samples=samples,
+        )
+
+    def _fetch_snowfall_hourly(
+        self, *, latitude: float, longitude: float
+    ) -> tuple[list[str | None], list[float | None], str | None]:
+        query = parse.urlencode({
+            "latitude": latitude,
+            "longitude": longitude,
+            "hourly": "snowfall",
+            "forecast_hours": SNOWFALL_FORECAST_HOURS,
+            "precipitation_unit": "inch",
+            "timezone": "auto",
+        })
+        payload = self._request_payload(query)
+        hourly = payload.get("hourly")
+        if not isinstance(hourly, dict) or not isinstance(hourly.get("snowfall"), list):
+            raise WeatherServiceError("Open-Meteo returned no hourly snowfall series.", status_code=502)
+        times = hourly.get("time") if isinstance(hourly.get("time"), list) else []
+        units = payload.get("hourly_units") if isinstance(payload.get("hourly_units"), dict) else {}
+        source_unit = str(units.get("snowfall", "unknown"))
+        values: list[float | None] = []
+        output_times: list[str | None] = []
+        raw_snowfall = hourly["snowfall"]
+        for index in range(SNOWFALL_FORECAST_HOURS):
+            stamp = times[index] if index < len(times) else None
+            output_times.append(str(stamp) if stamp is not None else None)
+            value = raw_snowfall[index] if index < len(raw_snowfall) else None
+            if value is None:
+                values.append(None)
+                continue
+            try:
+                numeric = float(value)
+                if not math.isfinite(numeric):
+                    values.append(None)
+                else:
+                    values.append(self._normalize_snowfall(value=numeric, source_unit=source_unit))
+            except (TypeError, ValueError, WeatherServiceError):
+                values.append(None)
+        model = payload.get("model")
+        return output_times, values, str(model) if model is not None else None
+
+    @staticmethod
+    def _buffer_snowfall_bounds(
+        *, north: float, south: float, east: float, west: float, buffer_km: float,
+    ) -> dict[str, float]:
+        mid_latitude = (north + south) / 2
+        latitude_buffer = buffer_km / 111.32
+        longitude_scale = max(0.05, math.cos(math.radians(mid_latitude)))
+        longitude_buffer = buffer_km / (111.32 * longitude_scale)
+        return {
+            "north": min(85.0, north + latitude_buffer),
+            "south": max(-85.0, south - latitude_buffer),
+            "east": min(180.0, east + longitude_buffer),
+            "west": max(-180.0, west - longitude_buffer),
+        }
+
+    @staticmethod
+    def _snowfall_grid_dimensions(
+        *, bounds: dict[str, float], target_spacing_km: float, max_samples: int,
+    ) -> tuple[int, int, float]:
+        middle_lat = (bounds["north"] + bounds["south"]) / 2
+        height_km = (bounds["north"] - bounds["south"]) * 111.32
+        width_km = (bounds["east"] - bounds["west"]) * 111.32 * max(0.05, math.cos(math.radians(middle_lat)))
+
+        def dimensions(spacing: float) -> tuple[int, int]:
+            row_count = max(2, math.ceil(height_km / spacing) + 1)
+            column_count = max(2, math.ceil(width_km / spacing) + 1)
+            return row_count, column_count
+
+        rows, columns = dimensions(target_spacing_km)
+        if rows * columns > max_samples:
+            low = target_spacing_km
+            high = max(height_km, width_km, target_spacing_km)
+            for _ in range(48):
+                middle = (low + high) / 2
+                candidate_rows, candidate_columns = dimensions(middle)
+                if candidate_rows * candidate_columns > max_samples:
+                    low = middle
+                else:
+                    high = middle
+            rows, columns = dimensions(high)
+        effective_spacing = max(
+            height_km / (rows - 1),
+            width_km / (columns - 1),
+        )
+        return rows, columns, effective_spacing
+
+    @staticmethod
+    def _build_snowfall_sample_grid(
+        *, bounds: dict[str, float], rows: int, columns: int,
+    ) -> list[tuple[int, int, int, float, float]]:
+        points: list[tuple[int, int, int, float, float]] = []
+        for row in range(rows):
+            latitude = bounds["north"] - (bounds["north"] - bounds["south"]) * row / (rows - 1)
+            for column in range(columns):
+                longitude = bounds["west"] + (bounds["east"] - bounds["west"]) * column / (columns - 1)
+                points.append((row * columns + column, row, column, round(latitude, 6), round(longitude, 6)))
+        return points
+
     def _fetch_forecast_payload(self, *, lat: float, lon: float, hours: int) -> dict[str, Any]:
         query = parse.urlencode(
             {
@@ -190,6 +454,9 @@ class OpenMeteoWeatherService:
                 "timezone": "auto",
             }
         )
+        return self._request_payload(query)
+
+    def _request_payload(self, query: str) -> dict[str, Any]:
         url = f"{OPEN_METEO_FORECAST_URL}?{query}"
         request_object = request.Request(url, headers={"User-Agent": "SnowScoutAI/0.1"})
 
@@ -200,6 +467,7 @@ class OpenMeteoWeatherService:
             raise WeatherServiceError(
                 f"Open-Meteo request failed with status {exc.code}.",
                 status_code=502,
+                upstream_status_code=exc.code,
             ) from exc
         except error.URLError as exc:
             if isinstance(exc.reason, socket.timeout):
@@ -423,3 +691,91 @@ class OpenMeteoWeatherService:
 
 def get_weather_service() -> OpenMeteoWeatherService:
     return OpenMeteoWeatherService()
+
+
+def summarize_mountain_forecast(
+    *, mountain: Mountain, payload: dict[str, Any], start_date: date, end_date: date
+) -> MountainForecastResult:
+    hourly = payload.get("hourly") if isinstance(payload.get("hourly"), dict) else {}
+    units = payload.get("hourly_units") if isinstance(payload.get("hourly_units"), dict) else {}
+    times = hourly.get("time") if isinstance(hourly.get("time"), list) else []
+    limitations: list[str] = []
+    selected: list[int] = []
+    for index, stamp in enumerate(times):
+        try:
+            local_date = date.fromisoformat(str(stamp)[:10])
+        except ValueError:
+            continue
+        if start_date <= local_date <= end_date:
+            selected.append(index)
+    if not selected:
+        limitations.append("No hourly data was returned for the requested local calendar dates.")
+    available_dates = {
+        date.fromisoformat(str(times[index])[:10])
+        for index in selected
+    }
+    if selected and any(
+        date.fromordinal(start_date.toordinal() + offset) not in available_dates
+        for offset in range((end_date - start_date).days + 1)
+    ):
+        limitations.append("One or more requested local calendar dates are outside the returned forecast interval.")
+
+    def numeric_series(key: str) -> list[float | None]:
+        series = hourly.get(key)
+        if not isinstance(series, list):
+            limitations.append(f"{key} data is unavailable.")
+            return [None] * len(times)
+        values: list[float | None] = []
+        for value in series[:len(times)]:
+            try:
+                values.append(None if value is None else float(value))
+            except (TypeError, ValueError):
+                values.append(None)
+        if len(values) < len(times):
+            values.extend([None] * (len(times) - len(values)))
+            limitations.append(f"{key} series is partial.")
+        if any(values[index] is None for index in selected):
+            limitations.append(f"{key} has missing hourly values in the requested interval.")
+        return values
+
+    snowfall = numeric_series("snowfall")
+    wind = numeric_series("wind_speed_10m")
+    gust = numeric_series("wind_gusts_10m")
+    temperature = numeric_series("temperature_2m")
+    normalized_snow: list[float | None] = []
+    snow_unit = str(units.get("snowfall", "inch"))
+    for value in snowfall:
+        if value is None:
+            normalized_snow.append(None)
+        else:
+            try:
+                normalized_snow.append(OpenMeteoWeatherService._normalize_snowfall(value=value, source_unit=snow_unit))
+            except WeatherServiceError:
+                limitations.append(f"Unsupported snowfall unit '{snow_unit}'.")
+                normalized_snow.append(None)
+    complete_snow = (
+        bool(selected)
+        and all(normalized_snow[i] is not None for i in selected)
+        and not any("outside the returned forecast interval" in limitation for limitation in limitations)
+    )
+    total = round(sum(normalized_snow[i] or 0 for i in selected), 3) if complete_snow else None
+    def selected_values(values: list[float | None]) -> list[float]:
+        return [values[i] for i in selected if values[i] is not None]
+    winds, gusts, temps = selected_values(wind), selected_values(gust), selected_values(temperature)
+    if selected and not (start_date <= date.fromisoformat(str(times[selected[0]])[:10])):
+        limitations.append("Requested interval begins before available forecast data.")
+    return MountainForecastResult(
+        mountain_id=mountain.id, name=mountain.name, state=mountain.state,
+        latitude=mountain.latitude, longitude=mountain.longitude,
+        requested_start_date=start_date.isoformat(), requested_end_date=end_date.isoformat(),
+        actual_start_time=str(times[selected[0]]) if selected else None,
+        actual_end_time=str(times[selected[-1]]) if selected else None,
+        timezone=str(payload.get("timezone")) if payload.get("timezone") else None,
+        snowfall_total_inches=total,
+        peak_wind_mph=round(max(winds), 2) if winds else None,
+        peak_gust_mph=round(max(gusts), 2) if gusts else None,
+        temperature_min_f=round(min(temps), 2) if temps else None,
+        temperature_max_f=round(max(temps), 2) if temps else None,
+        source="Open-Meteo Forecast API", model=str(payload.get("model")) if payload.get("model") else None,
+        limitations=list(dict.fromkeys(limitations)),
+    )
