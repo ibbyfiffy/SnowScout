@@ -3,6 +3,7 @@
 import json
 import math
 import socket
+import time
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -49,6 +50,7 @@ MAX_SNOWFALL_GRID_SAMPLES = 96
 MAX_CONCURRENT_SNOWFALL_REQUESTS = 6
 SNOWFALL_FORECAST_HOURS = 73
 MAX_SNOWFALL_GRID_SPAN_DEGREES = 20.0
+_MOUNTAIN_FORECAST_CACHE: dict = {}
 
 
 class WeatherServiceError(Exception):
@@ -64,6 +66,10 @@ class WeatherServiceError(Exception):
 @dataclass(slots=True)
 class OpenMeteoWeatherService:
     timeout_seconds: int = TIMEOUT_SECONDS
+    _forecast_cache: dict = None
+
+    def __post_init__(self) -> None:
+        self._forecast_cache = _MOUNTAIN_FORECAST_CACHE
 
     def get_point_forecast(self, *, lat: float, lon: float, hours: int) -> WeatherPointResponse:
         if hours not in ALLOWED_HOURS:
@@ -83,6 +89,8 @@ class OpenMeteoWeatherService:
     def compare_mountain_forecasts(
         self, *, start_date: date, end_date: date, name: str | None = None,
         state: str | None = None, limit: int = 15, mountain_ids: list[str] | None = None,
+        mountains: list[Mountain] | None = None, metric: str = "snowfall", direction: str | None = None,
+        detailed_limit: int | None = None,
     ) -> MountainComparisonResponse:
         if start_date > end_date:
             raise WeatherServiceError("start_date must be on or before end_date.", status_code=422)
@@ -93,7 +101,9 @@ class OpenMeteoWeatherService:
             raise WeatherServiceError("Past forecast dates are unsupported.", status_code=422)
         if end_date > today + timedelta(days=15):
             raise WeatherServiceError("Forecast dates must fall within the next 16 calendar days.", status_code=422)
-        if mountain_ids is None:
+        if mountains is not None:
+            candidates = list(dict((item.id, item) for item in mountains).values())[:MAX_MOUNTAIN_CANDIDATES]
+        elif mountain_ids is None:
             candidates = search_mountains(name=name, state=state, limit=min(max(limit, 1), MAX_MOUNTAIN_CANDIDATES))
         else:
             registry = {mountain.id: mountain for mountain in MOUNTAINS}
@@ -102,14 +112,42 @@ class OpenMeteoWeatherService:
             candidates = [registry[mountain_id] for mountain_id in dict.fromkeys(mountain_ids)][:MAX_MOUNTAIN_CANDIDATES]
         results: list[MountainForecastResult] = []
         failures: list[dict[str, str]] = []
+        detailed_ids = {item.id for item in candidates}
+        if detailed_limit is not None:
+            payloads = self._fetch_ranking_payloads(candidates, start_date, end_date, metric)
+            ranked_candidates: list[tuple[float | None, Mountain]] = []
+            for mountain in candidates:
+                payload = payloads.get(mountain.id)
+                if payload is None:
+                    failures.append({"mountain_id": mountain.id, "error": "No ranking forecast was returned."})
+                    continue
+                result = summarize_mountain_forecast(mountain=mountain, payload=payload, start_date=start_date, end_date=end_date)
+                result.weather_details_loaded = False
+                results.append(result)
+                value = getattr(result, {"snowfall": "snowfall_total_inches", "wind_speed": "peak_wind_mph", "wind_gust": "peak_gust_mph", "temperature_min": "temperature_min_f", "temperature_max": "temperature_max_f"}.get(metric, "snowfall_total_inches"))
+                ranked_candidates.append((value, mountain))
+            reverse = direction == "descending" if direction else metric in {"snowfall", "temperature_max"}
+            ranked_candidates.sort(key=lambda pair: ((-(pair[0] or 0) if reverse else (pair[0] if pair[0] is not None else float("inf"))), pair[1].id))
+            detailed_ids = {mountain.id for value, mountain in ranked_candidates if value is not None}
+            ordered_detail_ids = [mountain.id for value, mountain in ranked_candidates if value is not None][:max(0, detailed_limit)]
+            detailed_ids = set(ordered_detail_ids)
         for mountain in candidates:
+            if mountain.id not in detailed_ids:
+                continue
             try:
-                payload = self._fetch_date_forecast_payload(mountain=mountain)
+                cache_key = (mountain.latitude, mountain.longitude, start_date, end_date)
+                cached = self._forecast_cache.get(cache_key)
+                if cached and cached[0] > time.monotonic():
+                    payload = cached[1]
+                else:
+                    payload = self._fetch_date_forecast_payload(mountain=mountain)
+                    self._forecast_cache[cache_key] = (time.monotonic() + 1800, payload)
                 results.append(summarize_mountain_forecast(
                     mountain=mountain, payload=payload, start_date=start_date, end_date=end_date
                 ))
             except WeatherServiceError as exc:
                 failures.append({"mountain_id": mountain.id, "error": exc.message})
+        results = list({item.mountain_id: item for item in results}.values())
         ranked = sorted(
             (item for item in results if item.snowfall_total_inches is not None),
             key=lambda item: (-item.snowfall_total_inches, item.mountain_id),
@@ -120,6 +158,46 @@ class OpenMeteoWeatherService:
             date_semantics="Inclusive mountain-local calendar dates; snowfall sums hourly values whose local date is within the requested interval.",
             rankings=ranked + unranked, failures=failures,
         )
+
+    def _fetch_ranking_payloads(self, mountains: list[Mountain], start_date: date, end_date: date, metric: str) -> dict[str, dict[str, Any]]:
+        fields = {"snowfall": "snowfall", "wind_speed": "wind_speed_10m", "wind_gust": "wind_gusts_10m", "temperature_min": "temperature_2m", "temperature_max": "temperature_2m"}
+        field = fields.get(metric, "snowfall")
+        pending: list[Mountain] = []
+        output: dict[str, dict[str, Any]] = {}
+        for mountain in mountains:
+            key = (mountain.latitude, mountain.longitude, start_date, end_date, f"rank:{metric}")
+            cached = self._forecast_cache.get(key)
+            if cached and cached[0] > time.monotonic():
+                output[mountain.id] = cached[1]
+            else:
+                pending.append(mountain)
+        if pending:
+            query = parse.urlencode({
+                "latitude": ",".join(str(item.latitude) for item in pending),
+                "longitude": ",".join(str(item.longitude) for item in pending),
+                "hourly": field, "forecast_days": 16, "temperature_unit": "fahrenheit",
+                "wind_speed_unit": "mph", "precipitation_unit": "inch", "timezone": "auto",
+            })
+            try:
+                payload = self._request_payload(query)
+                payloads = payload if isinstance(payload, list) else [payload]
+                if len(payloads) != len(pending):
+                    raise WeatherServiceError("Open-Meteo returned an incomplete batch forecast.")
+                for mountain, item in zip(pending, payloads):
+                    if isinstance(item, dict):
+                        output[mountain.id] = item
+                        self._forecast_cache[(mountain.latitude, mountain.longitude, start_date, end_date, f"rank:{metric}")] = (time.monotonic() + 1800, item)
+            except WeatherServiceError:
+                # The same public endpoint may reject unusually large coordinate batches; retry singly.
+                for mountain in pending:
+                    try:
+                        query = parse.urlencode({"latitude": mountain.latitude, "longitude": mountain.longitude, "hourly": field, "forecast_days": 16, "temperature_unit": "fahrenheit", "wind_speed_unit": "mph", "precipitation_unit": "inch", "timezone": "auto"})
+                        item = self._request_payload(query)
+                        output[mountain.id] = item
+                        self._forecast_cache[(mountain.latitude, mountain.longitude, start_date, end_date, f"rank:{metric}")] = (time.monotonic() + 1800, item)
+                    except WeatherServiceError:
+                        continue
+        return output
 
     def _fetch_date_forecast_payload(self, *, mountain: Mountain) -> dict[str, Any]:
         query = parse.urlencode({
@@ -456,7 +534,7 @@ class OpenMeteoWeatherService:
         )
         return self._request_payload(query)
 
-    def _request_payload(self, query: str) -> dict[str, Any]:
+    def _request_payload(self, query: str) -> Any:
         url = f"{OPEN_METEO_FORECAST_URL}?{query}"
         request_object = request.Request(url, headers={"User-Agent": "SnowScoutAI/0.1"})
 
@@ -493,7 +571,7 @@ class OpenMeteoWeatherService:
                 status_code=502,
             ) from exc
 
-        if not isinstance(payload, dict):
+        if not isinstance(payload, (dict, list)):
             raise WeatherServiceError(
                 "Open-Meteo returned an unexpected response structure.",
                 status_code=502,
@@ -777,5 +855,6 @@ def summarize_mountain_forecast(
         temperature_min_f=round(min(temps), 2) if temps else None,
         temperature_max_f=round(max(temps), 2) if temps else None,
         source="Open-Meteo Forecast API", model=str(payload.get("model")) if payload.get("model") else None,
-        limitations=list(dict.fromkeys(limitations)),
+        limitations=list(dict.fromkeys(limitations)), elevation_m=mountain.elevation_m,
+        destination_type=mountain.destination_type, coordinate_type=mountain.coordinate_type,
     )

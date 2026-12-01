@@ -10,16 +10,23 @@ import {
   type InvestigationResponse,
 } from './investigation.ts'
 import { investigationMetricText } from './investigationDisplay.ts'
+import { terrainSelectionForLocation } from './investigationTerrain.ts'
 
 const context: InvestigationContext = {
   selected_mountain_ids: ['nh-mount-washington'],
   state_filter: 'NH',
+  region_filter: 'NH',
+  radius_miles: null,
   name_filter: null,
   start_date: '2026-11-21',
   end_date: '2026-11-22',
   comparison_metric: 'snowfall',
+  terrain_threshold_degrees: null,
+  terrain_metric: null,
+  selection_mode: 'general',
   sort_direction: 'descending',
   top_n: 3,
+  displayed_mountain_ids: ['nh-mount-washington'],
   previous_tool_results: [],
 }
 
@@ -33,7 +40,14 @@ const location: InvestigationLocation = {
   peak_wind_mph: 22, peak_gust_mph: 35, temperature_min_f: 12,
   temperature_max_f: 24, source: 'Open-Meteo Forecast API',
   source_url: 'https://api.open-meteo.com/v1/forecast', model: null,
-  limitations: [], provenance: null,
+  limitations: [], provenance: null, elevation_m: null, weather_details_loaded: true,
+  destination_type: 'mountain_summit', coordinate_type: 'summit',
+  terrain_analysis_status: 'not_requested', terrain_analysis_error: null,
+  terrain_threshold_degrees: null, terrain_average_slope_degrees: null,
+  terrain_maximum_slope_degrees: null, terrain_valid_area_km2: null,
+  terrain_study_area_km2: null, terrain_threshold_area_km2: null,
+  terrain_threshold_percent: null, terrain_coverage_percent: null,
+  terrain_rank_metric: null,
 }
 
 function response(locations: InvestigationLocation[] = [location]): InvestigationResponse {
@@ -80,5 +94,34 @@ test('API zero metric survives session replacement and renders as snowfall inste
   assert.equal(investigationMetricText(session.locations[0]), 'Snowfall 0 in')
 
   const nullLocation = { ...zeroLocation, ranked_value: null }
-  assert.equal(investigationMetricText(nullLocation), 'Requested metric unavailable')
+  assert.equal(investigationMetricText(nullLocation), 'Requested ranking metric unavailable')
+})
+
+test('discovery and deferred detail states do not claim that a forecast is missing', () => {
+  const discovered = {
+    ...location,
+    ranked_metric: null,
+    ranked_value: null,
+    requested_start_date: null,
+    requested_end_date: null,
+    weather_details_loaded: false,
+    terrain_analysis_status: 'not_requested' as const,
+  }
+  assert.equal(investigationMetricText(discovered), 'No forecast requested')
+
+  const deferred = { ...location, weather_details_loaded: false }
+  assert.equal(investigationMetricText(deferred), 'Snowfall 4.25 in')
+})
+
+test('terrain result selection activates its exact center and investigation threshold only when terrain exists', () => {
+  const analyzed = {
+    ...location,
+    terrain_analysis_status: 'complete' as const,
+    terrain_threshold_degrees: 35,
+  }
+  assert.deepEqual(terrainSelectionForLocation(analyzed), {
+    center: { latitude: location.latitude, longitude: location.longitude },
+    thresholdDegrees: 35,
+  })
+  assert.equal(terrainSelectionForLocation(location), null)
 })

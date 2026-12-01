@@ -4,9 +4,12 @@ import test from 'node:test'
 import {
   ANALYSIS_AREA_WIDTH_M,
   buildTerrainAreaBoundaryCoordinates,
+  clearTerrainGridCache,
+  fetchTerrainSlopeGrid,
   latLonToUtm,
   utmZoneFromLongitude,
 } from './terrainArea.ts'
+import type { SlopeGridApiResponse } from './slopeOverlay.ts'
 
 const centerLatitude = 44.5437
 const centerLongitude = -72.8143
@@ -36,4 +39,25 @@ test('buildTerrainAreaBoundaryCoordinates stays very close to a true 5 km square
 
   assert.ok(Math.abs(widthM - ANALYSIS_AREA_WIDTH_M) < 0.5)
   assert.ok(Math.abs(heightM - ANALYSIS_AREA_WIDTH_M) < 0.5)
+})
+
+test('fetchTerrainSlopeGrid reuses cached data for a previously analyzed center', async () => {
+  clearTerrainGridCache()
+  const payload = {
+    slope_degrees: [[12]],
+    metadata: { center_latitude: 44.5437, center_longitude: -72.8143 },
+  } as SlopeGridApiResponse
+  let requestCount = 0
+  const fetcher: typeof fetch = async () => {
+    requestCount += 1
+    return { ok: true, json: async () => payload } as Response
+  }
+
+  const center = { latitude: 44.5437, longitude: -72.8143 }
+  const first = await fetchTerrainSlopeGrid(center, undefined, fetcher)
+  const second = await fetchTerrainSlopeGrid(center, undefined, fetcher)
+  assert.equal(first, payload)
+  assert.equal(second, payload)
+  assert.equal(requestCount, 1)
+  clearTerrainGridCache()
 })

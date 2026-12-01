@@ -4,8 +4,8 @@ import type { RadarStatus, RadarTimelineFrame, SlopeOverlayStatus } from './Cont
 import { calculateSlopeStatistics, type SlopeGridApiResponse } from '../lib/slopeOverlay'
 import {
   ANALYSIS_AREA_WIDTH_M,
-  buildSlopeGridUrl,
   buildTerrainAreaBoundaryCoordinates,
+  fetchTerrainSlopeGrid,
   formatTerrainAreaCenterLabel,
   type TerrainCenter,
 } from '../lib/terrainArea'
@@ -42,6 +42,7 @@ type MapViewProps = {
   avalancheFeatures: AvalancheForecastFeature[]
   investigationLocations: InvestigationLocation[]
   selectedInvestigationMountainId: string | null
+  terrainAnalysisCenter: TerrainCenter | null
   isAvalancheOverlayVisible: boolean
   selectedRadarFrameIndex: number
   slopeAnalyzeRequestId: number
@@ -352,6 +353,7 @@ export function MapView({
   avalancheFeatures,
   investigationLocations,
   selectedInvestigationMountainId,
+  terrainAnalysisCenter,
   isAvalancheOverlayVisible,
   selectedRadarFrameIndex,
   slopeAnalyzeRequestId,
@@ -889,9 +891,19 @@ export function MapView({
       return
     }
 
-    const center = ensureDraftTerrainCenter()
+    const center = terrainAnalysisCenter ?? ensureDraftTerrainCenter()
     if (!center) {
       return
+    }
+
+    if (terrainAnalysisCenter) {
+      const previousCenter = submittedTerrainCenterRef.current
+      if (!previousCenter || previousCenter.latitude !== center.latitude || previousCenter.longitude !== center.longitude) {
+        slopeOverlayDataRef.current = null
+      }
+      draftTerrainCenterRef.current = center
+      submittedTerrainCenterRef.current = center
+      mapRef.current?.easeTo({ center: [center.longitude, center.latitude], zoom: Math.max(mapRef.current.getZoom(), 9.5), duration: 500 })
     }
 
     slopeErrorLabelRef.current = null
@@ -906,25 +918,7 @@ export function MapView({
     syncCurrentTerrainBoundary()
     publishSlopeOverlayStatus()
 
-    void fetch(buildSlopeGridUrl(center.latitude, center.longitude), {
-      signal: abortController.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) {
-          let detail = 'Terrain analysis request failed.'
-          try {
-            const payload = (await response.json()) as { detail?: string }
-            if (payload.detail) {
-              detail = payload.detail
-            }
-          } catch {
-            // ignore response parsing issues and keep the fallback message
-          }
-          throw new Error(detail)
-        }
-
-        return (await response.json()) as SlopeGridApiResponse
-      })
+    void fetchTerrainSlopeGrid(center, abortController.signal)
       .then((payload) => {
         if (abortController.signal.aborted || requestSequence !== slopeRequestSequenceRef.current) {
           return
@@ -988,6 +982,7 @@ export function MapView({
     onSlopeSessionAction,
     publishSlopeOverlayStatus,
     slopeAnalyzeRequestId,
+    terrainAnalysisCenter,
     syncCurrentSlopeOverlay,
     syncCurrentTerrainBoundary,
   ])

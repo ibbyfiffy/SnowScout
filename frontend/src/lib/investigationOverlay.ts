@@ -17,7 +17,7 @@ export type InvestigationPoint = Feature<Point, InvestigationPointProperties>
 export type InvestigationCollection = FeatureCollection<Point, InvestigationPointProperties>
 
 export function formatInvestigationMetric(location: InvestigationLocation): string {
-  if (location.ranked_metric === null || location.ranked_value === null) return 'Registry location'
+  if (location.ranked_metric === null || location.ranked_value === null) return 'No forecast requested'
   const value = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(location.ranked_value)
   switch (location.ranked_metric) {
     case 'snowfall': return `Snowfall ${value} in`

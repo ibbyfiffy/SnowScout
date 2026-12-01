@@ -5,6 +5,8 @@ import { MapView } from './components/MapView'
 import { InvestigationAssistant } from './components/InvestigationAssistant'
 import { getAvalancheForecasts } from './lib/avalancheForecast'
 import type { InvestigationLocation } from './lib/investigation'
+import { terrainSelectionForLocation } from './lib/investigationTerrain'
+import type { TerrainCenter } from './lib/terrainArea'
 import type { SnowfallOverlayState } from './lib/snowfallOverlay'
 import { initialWeatherOverlayState, toggleWeatherOverlay } from './lib/weatherOverlayState'
 import {
@@ -33,6 +35,7 @@ function App() {
   const [slopeSession, setSlopeSession] = useState<SlopeSessionState>(initialSlopeSessionState)
   const [investigationLocations, setInvestigationLocations] = useState<InvestigationLocation[]>([])
   const [selectedInvestigationMountainId, setSelectedInvestigationMountainId] = useState<string | null>(null)
+  const [terrainAnalysisCenter, setTerrainAnalysisCenter] = useState<TerrainCenter | null>(null)
   const [avalancheSelection, dispatchAvalancheSelection] = useReducer(
     reduceAvalancheSelection,
     initialAvalancheSelectionState,
@@ -100,6 +103,7 @@ function App() {
     setIsSlopeOverlayVisible((current) => {
       const next = !current
       if (!next) {
+        setTerrainAnalysisCenter(null)
         setSlopeSession(initialSlopeSessionState)
         setSlopeOverlayStatus({ state: 'idle' })
       }
@@ -108,9 +112,23 @@ function App() {
   }, [])
 
   const handleAnalyzeArea = useCallback(() => {
+    setTerrainAnalysisCenter(null)
     dispatchSlopeSession('start-analyze')
     setSlopeAnalyzeRequestId((current) => current + 1)
   }, [dispatchSlopeSession])
+
+  const handleInvestigationMountainSelect = useCallback((mountainId: string) => {
+    setSelectedInvestigationMountainId(mountainId)
+    const location = investigationLocations.find((item) => item.mountain_id === mountainId)
+    if (!location) return
+    const terrainSelection = terrainSelectionForLocation(location)
+    if (!terrainSelection) return
+    setTerrainAnalysisCenter(terrainSelection.center)
+    setSlopeThresholdDegrees(terrainSelection.thresholdDegrees)
+    setIsSlopeOverlayVisible(true)
+    dispatchSlopeSession('start-analyze')
+    setSlopeAnalyzeRequestId((current) => current + 1)
+  }, [dispatchSlopeSession, investigationLocations])
 
   return (
     <div className="app-shell">
@@ -170,6 +188,7 @@ function App() {
           avalancheFeatures={avalancheSelection.features}
           investigationLocations={investigationLocations}
           selectedInvestigationMountainId={selectedInvestigationMountainId}
+          terrainAnalysisCenter={terrainAnalysisCenter}
           isAvalancheOverlayVisible={isAvalancheOverlayVisible}
           selectedRadarFrameIndex={selectedRadarFrameIndex}
           slopeAnalyzeRequestId={slopeAnalyzeRequestId}
@@ -179,7 +198,7 @@ function App() {
           isSnowfallVisible={isSnowfallVisible}
           snowfallHour={snowfallHour}
           onMapLocationSelect={handleMapLocationSelect}
-          onInvestigationMountainSelect={setSelectedInvestigationMountainId}
+          onInvestigationMountainSelect={handleInvestigationMountainSelect}
           onRadarStatusChange={handleRadarStatusChange}
           onSlopeOverlayStatusChange={handleSlopeOverlayStatusChange}
           onSlopeSessionAction={dispatchSlopeSession}

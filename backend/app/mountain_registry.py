@@ -11,6 +11,9 @@ class Mountain:
     longitude: float
     state: str
     provenance: str
+    elevation_m: float | None = None
+    destination_type: str = "mountain_summit"
+    coordinate_type: str = "summit"
 
 
 # Coordinates identify the named summit or ski area; provenance records the source class.

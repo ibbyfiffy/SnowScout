@@ -14,7 +14,14 @@ test('buildInvestigationCollection uses backend coordinates and includes metric 
     timezone: 'America/New_York', snowfall_total_inches: 4.25,
     peak_wind_mph: 22, peak_gust_mph: 35, temperature_min_f: 12,
     temperature_max_f: 24, source: 'Open-Meteo Forecast API',
-    source_url: null, model: null, limitations: [], provenance: null,
+    source_url: null, model: null, limitations: [], provenance: null, elevation_m: null, weather_details_loaded: true,
+    destination_type: 'mountain_summit', coordinate_type: 'summit',
+    terrain_analysis_status: 'not_requested', terrain_analysis_error: null,
+    terrain_threshold_degrees: null, terrain_average_slope_degrees: null,
+    terrain_maximum_slope_degrees: null, terrain_valid_area_km2: null,
+    terrain_study_area_km2: null, terrain_threshold_area_km2: null,
+    terrain_threshold_percent: null, terrain_coverage_percent: null,
+    terrain_rank_metric: null,
   }
   const collection = buildInvestigationCollection([location], location.mountain_id)
   assert.deepEqual(collection.features[0].geometry.coordinates, [-71.3033, 44.2706])

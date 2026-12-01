@@ -1,4 +1,7 @@
-﻿const WGS84_A = 6378137.0
+import type { SlopeGridApiResponse } from './slopeOverlay'
+
+const WGS84_A = 6378137.0
+
 const WGS84_F = 1 / 298.257223563
 const WGS84_E2 = WGS84_F * (2 - WGS84_F)
 const UTM_SCALE_FACTOR = 0.9996
@@ -10,6 +13,39 @@ export const ANALYSIS_AREA_WIDTH_M = 5000
 export type TerrainCenter = {
   latitude: number
   longitude: number
+}
+
+const terrainGridCache = new Map<string, SlopeGridApiResponse>()
+
+export function clearTerrainGridCache(): void {
+  terrainGridCache.clear()
+}
+
+export async function fetchTerrainSlopeGrid(
+  center: TerrainCenter,
+  signal?: AbortSignal,
+  fetcher: typeof fetch = fetch,
+): Promise<SlopeGridApiResponse> {
+  const key = `${center.latitude.toFixed(6)},${center.longitude.toFixed(6)}`
+  const cached = terrainGridCache.get(key)
+  if (cached) return cached
+  const response = await fetcher(buildSlopeGridUrl(center.latitude, center.longitude), { signal })
+  if (!response.ok) {
+    let detail = 'Terrain analysis request failed.'
+    try {
+      const payload = (await response.json()) as { detail?: string }
+      if (payload.detail) detail = payload.detail
+    } catch {
+      // Preserve the fallback message if the server returned a non-JSON error.
+    }
+    throw new Error(detail)
+  }
+  const payload = await response.json() as SlopeGridApiResponse
+  if (!payload.slope_degrees.some((row) => row.some((value) => typeof value === 'number'))) {
+    throw new Error('No terrain coverage is available for the selected 5 km analysis area.')
+  }
+  terrainGridCache.set(key, payload)
+  return payload
 }
 
 export function formatTerrainAreaCenterLabel(latitude: number, longitude: number): string {

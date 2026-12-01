@@ -165,7 +165,6 @@ class TerrainAnalysisResult:
             zone_number=self.study_area.utm_zone,
             northern_hemisphere=self.study_area.northern_hemisphere,
         )
-
         elevation = self.elevation_m[row][column]
         slope = self.slope_degrees[row][column]
         aspect = self.aspect_degrees[row][column]
@@ -203,6 +202,30 @@ class TerrainAnalysisResult:
 
     def render_slope_pgm(self, *, max_slope_degrees: float = 60.0) -> bytes:
         return render_slope_pgm(self.slope_degrees, max_slope_degrees=max_slope_degrees)
+
+
+def calculate_analysis_slope_statistics(
+    result: TerrainAnalysisResult, threshold_degrees: float,
+) -> dict[str, float | int]:
+    """Summarize the existing engine slope grid without recalculating terrain."""
+    valid_slopes = [value for row in result.slope_degrees for value in row if not is_nodata(value)]
+    if not valid_slopes:
+        raise TerrainRequestValidationError('No supported slope coverage is available for the selected terrain analysis area.')
+    threshold_cells = sum(value >= threshold_degrees for value in valid_slopes)
+    cell_area_km2 = result.study_area.analysis_resolution_m ** 2 / 1_000_000
+    valid_area_km2 = len(valid_slopes) * cell_area_km2
+    threshold_area_km2 = threshold_cells * cell_area_km2
+    study_area_km2 = result.study_area.width_m * result.study_area.height_m / 1_000_000
+    return {
+        'average_slope_degrees': result.summary.mean_slope_degrees or 0.0,
+        'maximum_slope_degrees': result.summary.max_slope_degrees or 0.0,
+        'valid_area_km2': valid_area_km2,
+        'study_area_km2': study_area_km2,
+        'threshold_area_km2': threshold_area_km2,
+        'threshold_percent': threshold_cells / len(valid_slopes) * 100,
+        'coverage_percent': len(valid_slopes) / (result.study_area.rows * result.study_area.columns) * 100,
+        'valid_slope_cells': len(valid_slopes),
+    }
 
 
 @dataclass(frozen=True, slots=True)

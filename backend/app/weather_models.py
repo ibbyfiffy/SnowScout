@@ -82,6 +82,10 @@ class MountainForecastResult(BaseModel):
     source: str
     model: str | None
     limitations: list[str]
+    elevation_m: float | None = None
+    weather_details_loaded: bool = True
+    destination_type: str = "mountain_summit"
+    coordinate_type: str = "summit"
 
 
 class MountainComparisonResponse(BaseModel):

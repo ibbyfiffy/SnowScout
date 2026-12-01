@@ -1,14 +1,21 @@
 export type InvestigationMetric = 'snowfall' | 'wind_speed' | 'wind_gust' | 'temperature_min' | 'temperature_max'
+export type InvestigationTerrainMetric = 'average_slope' | 'maximum_slope' | 'valid_area' | 'threshold_area' | 'threshold_percent'
 
 export type InvestigationContext = {
   selected_mountain_ids: string[]
   state_filter: string | null
+  region_filter: string | null
+  radius_miles: number | null
   name_filter: string | null
   start_date: string | null
   end_date: string | null
   comparison_metric: InvestigationMetric
+  terrain_threshold_degrees: number | null
+  terrain_metric: InvestigationTerrainMetric | null
+  selection_mode: 'general' | 'ski_resort' | 'summit'
   sort_direction: 'ascending' | 'descending' | null
   top_n: number
+  displayed_mountain_ids: string[]
   previous_tool_results: Array<Record<string, unknown>>
 }
 
@@ -36,6 +43,21 @@ export type InvestigationLocation = {
   model: string | null
   limitations: string[]
   provenance: string | null
+  elevation_m: number | null
+  weather_details_loaded: boolean
+  destination_type: 'ski_resort' | 'mountain_summit'
+  coordinate_type: 'summit' | 'representative_resort'
+  terrain_analysis_status: 'not_requested' | 'complete' | 'incomplete' | 'unavailable'
+  terrain_analysis_error: string | null
+  terrain_threshold_degrees: number | null
+  terrain_average_slope_degrees: number | null
+  terrain_maximum_slope_degrees: number | null
+  terrain_valid_area_km2: number | null
+  terrain_study_area_km2: number | null
+  terrain_threshold_area_km2: number | null
+  terrain_threshold_percent: number | null
+  terrain_coverage_percent: number | null
+  terrain_rank_metric: InvestigationTerrainMetric | null
 }
 
 export type InvestigationResponse = {
@@ -90,4 +112,24 @@ export async function postInvestigation(
     throw new Error('Investigation service returned an invalid response.')
   }
   return payload as InvestigationResponse
+}
+
+export async function postInvestigationWeatherDetails(
+  mountainId: string,
+  context: InvestigationContext,
+  fetcher: typeof fetch = fetch,
+): Promise<InvestigationLocation> {
+  const response = await fetcher('/api/investigate/weather', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mountain_id: mountainId, context }),
+  })
+  const payload: unknown = await response.json().catch(() => null)
+  if (!response.ok) {
+    const detail = typeof payload === 'object' && payload !== null && 'detail' in payload
+      ? (payload as { detail?: unknown }).detail
+      : null
+    throw new Error(typeof detail === 'string' ? detail : `Weather detail request failed (HTTP ${response.status}).`)
+  }
+  return payload as InvestigationLocation
 }
