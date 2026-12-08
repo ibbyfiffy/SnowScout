@@ -59,13 +59,31 @@ flowchart LR
 - Local USGS GNIS summit data and local ski resort data for destination resolution
 - Browser-rendered DEM terrain and hillshade sources configured in the existing map UI
 
-The bundled GNIS summit database currently contains `68,693` summit records across the 50 U.S. states. The imported GNIS Domestic Names summit dataset does not include elevations, so many summit elevations remain unavailable unless SnowScout can supply them from existing local destination data.
+The release development GNIS summit database contained `68,693` summit records across the 50 U.S. states. The imported GNIS Domestic Names summit dataset does not include elevations, so many summit elevations remain unavailable unless SnowScout can supply them from existing local destination data.
+
+## Quick Installation — Windows
+
+**[Download SnowScout Windows Setup (ZIP)](https://github.com/ibbyfiffy/SnowScout/raw/refs/heads/main/installers/SnowScout_Windows_Setup.zip)**
+
+1. Extract the ZIP, then open the `SnowScout_Setup` folder.
+2. Double-click `Install-SnowScout.cmd` (not the PowerShell launcher).
+3. Enter your optional OpenAI API key and Gmail sender address / Google app password, or leave those fields blank.
+4. Click **Install and launch**. Setup downloads the v1.0.0 source, installs dependencies, builds the frontend and imports the GNIS and OpenSkiData geographic indexes.
+5. Use the **SnowScout AI** desktop shortcut for subsequent launches. Keep the launcher console open; press Enter in it to stop the local server.
+
+**Requirements:** Windows 10/11, internet access, Python 3.12 and Node.js 22.12+ (setup attempts to install missing prerequisites using Windows App Installer / winget). Dependency installation may prompt for elevation. No Git or manual server startup is required.
+
+The installer runs SnowScout on your own computer, using a loopback address and an available local port. AI and email are optional; each user supplies their own credentials and pays for their own API usage. Credentials are stored in plaintext in your local `%LOCALAPPDATA%\SnowScout\app\.env` file, not uploaded to GitHub. Edit that file and restart to change settings. Never share it.
+
+**Uninstall:** Stop the local server, delete `%LOCALAPPDATA%\SnowScout`, and remove the desktop shortcut. Shared Python and Node.js installations are not removed. Setup does not overwrite an existing installation.
+
+**Status:** Unsigned scripted installer preview, successfully tested on the project author's Windows PC. Independent clean-machine testing remains pending. Review the scripts before running. No permanent PowerShell execution-policy change is required. Fresh dataset imports may yield different record counts.
 
 ## Local Setup
 
 ### Prerequisites
 
-- Node.js 20+
+- Node.js 22.12+
 - Python 3.11+
 - Windows PowerShell
 
@@ -80,7 +98,7 @@ Copy-Item .\.env.example .\.env
 Copy-Item .\frontend\.env.example .\frontend\.env
 ```
 
-SnowScout loads backend configuration from a local root `.env` file at startup. Existing process environment variables still take precedence.
+SnowScout loads backend configuration from a local root `.env` file at startup. Existing process environment variables still take precedence. For manual source installation, generate the local geographic databases using the import instructions in [backend/data/DATASETS.md](backend/data/DATASETS.md) and the [GNIS importer](backend/scripts/import_gnis_summits.py). The Windows wizard performs these imports automatically.
 
 ### Development start
 
@@ -229,4 +247,4 @@ SnowScout surfaces third-party data and should preserve source links and disclai
 
 - Expanded destination coverage and more nuanced regional discovery
 - Smaller frontend bundles and additional deployment hardening
-- Optional Windows desktop distribution for offline-friendly demos and coursework review
+- Signed Windows installer, independent clean-machine testing and graphical credential management
