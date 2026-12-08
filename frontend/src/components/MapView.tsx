@@ -1,4 +1,6 @@
-﻿import { useCallback, useEffect, useRef } from 'react'
+﻿import { useCallback, useEffect, useRef, useState } from 'react'
+import { EMAIL_SNAPSHOT_REQUEST_EVENT, EMAIL_SNAPSHOT_RESULT_EVENT, buildSnapshotPadding } from '../lib/emailBriefing'
+import { mapIsReadyForEmailSnapshot, renderEmailSnapshot, waitForMapSnapshotReady } from '../lib/emailSnapshot'
 import maplibregl, { type GeoJSONSource, type Map } from 'maplibre-gl'
 import type { RadarStatus, RadarTimelineFrame, SlopeOverlayStatus } from './ControlPanel'
 import { calculateSlopeStatistics, type SlopeGridApiResponse } from '../lib/slopeOverlay'
@@ -14,6 +16,17 @@ import { syncSlopeOverlaySource } from '../lib/slopeOverlayMap'
 import { syncAvalancheOverlay } from '../lib/avalancheOverlay'
 import { AVALANCHE_FILL_LAYER_ID } from '../lib/avalancheOverlay'
 import { buildSnowfallImageUrl, createAsyncRequestGate, fetchSnowfallGrid, isSnowfallBoundsCovered, type SnowfallGrid, type SnowfallOverlayState } from '../lib/snowfallOverlay'
+import {
+  TRAILS_DEBOUNCE_MS,
+  TRAILS_MIN_ZOOM,
+  cacheTrails,
+  fetchTrails,
+  getCachedTrails,
+  trailsStatusFromCollection,
+  type TrailFeatureCollection,
+  type TrailsBounds,
+  type TrailsOverlayState,
+} from '../lib/trailsOverlay'
 import type { AvalancheForecastFeature } from '../lib/avalancheForecast'
 import type { InvestigationLocation } from '../lib/investigation'
 import {
@@ -39,6 +52,7 @@ type MapViewProps = {
   isRadarPlaying: boolean
   isRadarVisible: boolean
   isSlopeOverlayVisible: boolean
+  isTrailsVisible: boolean
   avalancheFeatures: AvalancheForecastFeature[]
   investigationLocations: InvestigationLocation[]
   selectedInvestigationMountainId: string | null
@@ -57,6 +71,7 @@ type MapViewProps = {
   onSlopeOverlayStatusChange: (status: SlopeOverlayStatus) => void
   onSlopeSessionAction: (action: SlopeSessionAction) => void
   onSnowfallStatusChange: (status: SnowfallOverlayState) => void
+  onTrailsStatusChange: (status: TrailsOverlayState) => void
 }
 
 type RainViewerApiResponse = {
@@ -87,6 +102,44 @@ const TERRAIN_AREA_LAYER_ID = 'terrain-analysis-area-layer'
 const TERRAIN_AREA_SOURCE_ID = 'terrain-analysis-area-source'
 const SNOWFALL_LAYER_ID = 'snowfall-accumulation-layer'
 const SNOWFALL_SOURCE_ID = 'snowfall-accumulation-source'
+const TRAILS_SOURCE_ID = 'hiking-trails-source'
+const TRAILS_LAYER_ID = 'hiking-trails-layer'
+const TRAILS_LABEL_LAYER_ID = 'hiking-trails-label-layer'
+
+function formatCoordinateLabel(latitude: number, longitude: number): string {
+  const format = (value: number, positive: string, negative: string) => `${Math.abs(value).toFixed(3)}° ${value >= 0 ? positive : negative}`
+  return `${format(latitude, 'N', 'S')} · ${format(longitude, 'E', 'W')}`
+}
+
+function buildMapFocusSummary(
+  investigationLocations: InvestigationLocation[],
+  selectedInvestigationMountainId: string | null,
+  terrainAnalysisCenter: TerrainCenter | null,
+  mapCenterLabel: string,
+): { title: string; detail: string } {
+  const selectedLocation = selectedInvestigationMountainId
+    ? investigationLocations.find((item) => item.mountain_id === selectedInvestigationMountainId) ?? null
+    : null
+
+  if (selectedLocation) {
+    return {
+      title: `${selectedLocation.name}, ${selectedLocation.state}`,
+      detail: formatCoordinateLabel(selectedLocation.latitude, selectedLocation.longitude),
+    }
+  }
+
+  if (terrainAnalysisCenter) {
+    return {
+      title: 'Terrain analysis area',
+      detail: formatCoordinateLabel(terrainAnalysisCenter.latitude, terrainAnalysisCenter.longitude),
+    }
+  }
+
+  return {
+    title: 'Current map view',
+    detail: mapCenterLabel,
+  }
+}
 
 function syncSnowfallOverlay(map: Map, grid: SnowfallGrid | null, visible: boolean, hour: number) {
   if (!grid || !visible) {
@@ -107,6 +160,74 @@ function syncSnowfallOverlay(map: Map, grid: SnowfallGrid | null, visible: boole
   }
   map.setLayoutProperty(SNOWFALL_LAYER_ID, 'visibility', 'visible')
   map.triggerRepaint()
+}
+
+function syncTrailsOverlay(map: Map, collection: TrailFeatureCollection | null, visible: boolean) {
+  if (!collection || !visible) {
+    if (map.getLayer(TRAILS_LAYER_ID)) map.setLayoutProperty(TRAILS_LAYER_ID, 'visibility', 'none')
+    if (map.getLayer(TRAILS_LABEL_LAYER_ID)) map.setLayoutProperty(TRAILS_LABEL_LAYER_ID, 'visibility', 'none')
+    return
+  }
+
+  const source = map.getSource(TRAILS_SOURCE_ID) as GeoJSONSource | undefined
+  if (source && 'setData' in source) source.setData(collection)
+  else if (!source) map.addSource(TRAILS_SOURCE_ID, { type: 'geojson', data: collection })
+
+  const layers = map.getStyle().layers ?? []
+  const foreground = layers.find((layer) => [AVALANCHE_FILL_LAYER_ID, 'terrain-steepness-overlay-layer', INVESTIGATION_CIRCLE_LAYER_ID, INVESTIGATION_LABEL_LAYER_ID].includes(layer.id))
+    ?? layers.find((layer) => layer.type === 'symbol')
+
+  if (!map.getLayer(TRAILS_LAYER_ID)) {
+    map.addLayer({
+      id: TRAILS_LAYER_ID,
+      type: 'line',
+      source: TRAILS_SOURCE_ID,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': '#1f8a5b',
+        'line-opacity': 0.92,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 14, 3.2],
+      },
+    }, foreground?.id)
+  }
+
+  if (!map.getLayer(TRAILS_LABEL_LAYER_ID)) {
+    map.addLayer({
+      id: TRAILS_LABEL_LAYER_ID,
+      type: 'symbol',
+      source: TRAILS_SOURCE_ID,
+      layout: {
+        'symbol-placement': 'line',
+        'text-field': ['coalesce', ['get', 'name'], ''],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 14, 13],
+      },
+      paint: {
+        'text-color': '#123b28',
+        'text-halo-color': '#f6fbf7',
+        'text-halo-width': 1.25,
+      },
+    }, foreground?.id)
+  }
+
+  map.setLayoutProperty(TRAILS_LAYER_ID, 'visibility', 'visible')
+  map.setLayoutProperty(TRAILS_LABEL_LAYER_ID, 'visibility', 'visible')
+}
+
+function currentTrailsBounds(map: Map): TrailsBounds {
+  const bounds = map.getBounds()
+  return {
+    west: bounds.getWest(),
+    south: bounds.getSouth(),
+    east: bounds.getEast(),
+    north: bounds.getNorth(),
+  }
+}
+
+function buildSnapshotBounds(center: TerrainCenter): maplibregl.LngLatBounds {
+  const coordinates = buildTerrainAreaBoundaryCoordinates(center.latitude, center.longitude, ANALYSIS_AREA_WIDTH_M)
+  const bounds = new maplibregl.LngLatBounds()
+  for (const coordinate of coordinates) bounds.extend(coordinate as [number, number])
+  return bounds
 }
 
 function focusInvestigationLocations(map: Map, locations: InvestigationLocation[]) {
@@ -350,6 +471,7 @@ export function MapView({
   isRadarPlaying,
   isRadarVisible,
   isSlopeOverlayVisible,
+  isTrailsVisible,
   avalancheFeatures,
   investigationLocations,
   selectedInvestigationMountainId,
@@ -368,9 +490,14 @@ export function MapView({
   onSlopeOverlayStatusChange,
   onSlopeSessionAction,
   onSnowfallStatusChange,
+  onTrailsStatusChange,
 }: MapViewProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<Map | null>(null)
+  const [mapCenterLabel, setMapCenterLabel] = useState(() => {
+    const center = maplibregl.LngLat.convert(defaultViewState.center)
+    return formatCoordinateLabel(center.lat, center.lng)
+  })
   const hillshadeVisibleRef = useRef(isHillshadeVisible)
   const radarFetchedAtRef = useRef<number | null>(null)
   const radarFramesRef = useRef<RadarFrame[]>([])
@@ -398,9 +525,16 @@ export function MapView({
   const snowfallHourRef = useRef(snowfallHour)
   const snowfallGridRef = useRef<SnowfallGrid | null>(null)
   const snowfallAbortRef = useRef<AbortController | null>(null)
+  const trailsAbortRef = useRef<AbortController | null>(null)
   const snowfallRequestGateRef = useRef(createAsyncRequestGate())
+  const trailsRequestGateRef = useRef(createAsyncRequestGate())
   const snowfallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const trailsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const loadSnowfallRef = useRef<(force?: boolean) => Promise<void>>(async () => {})
+  const trailsVisibleRef = useRef(isTrailsVisible)
+  const trailsDataRef = useRef<TrailFeatureCollection | null>(null)
+  const loadTrailsRef = useRef<(force?: boolean) => Promise<void>>(async () => {})
+  const trailPopupRef = useRef<maplibregl.Popup | null>(null)
 
   const loadVisibleSnowfall = useCallback(async (force = false) => {
     const map = mapRef.current
@@ -435,6 +569,142 @@ export function MapView({
     }
   }, [onSnowfallStatusChange])
 
+  const loadVisibleTrails = useCallback(async (force = false) => {
+    const map = mapRef.current
+    if (!map || !map.isStyleLoaded()) {
+      return
+    }
+
+    if (!trailsVisibleRef.current) {
+      syncTrailsOverlay(map, trailsDataRef.current, false)
+      onTrailsStatusChange({ state: 'idle' })
+      return
+    }
+
+    if (map.getZoom() < TRAILS_MIN_ZOOM) {
+      trailsAbortRef.current?.abort()
+      syncTrailsOverlay(map, trailsDataRef.current, false)
+      trailPopupRef.current?.remove()
+      onTrailsStatusChange({ state: 'zoomed-out', label: `Zoom in to ${TRAILS_MIN_ZOOM}+ to load hiking trails.` })
+      return
+    }
+
+    const bounds = currentTrailsBounds(map)
+    if (!force) {
+      const cached = getCachedTrails(bounds)
+      if (cached) {
+        trailsDataRef.current = cached
+        const stillVisible = trailsVisibleRef.current
+        syncTrailsOverlay(map, cached, stillVisible)
+        onTrailsStatusChange(stillVisible ? trailsStatusFromCollection(cached) : { state: 'idle' })
+        return
+      }
+    }
+
+    trailsAbortRef.current?.abort()
+    const abortController = new AbortController()
+    trailsAbortRef.current = abortController
+    const requestId = trailsRequestGateRef.current.next()
+    onTrailsStatusChange({ state: 'loading', label: 'Loading hiking trails from OpenStreetMap...' })
+
+    try {
+      const collection = await fetchTrails(bounds, abortController.signal)
+      if (abortController.signal.aborted || !trailsRequestGateRef.current.isCurrent(requestId)) {
+        return
+      }
+      cacheTrails(bounds, collection)
+      trailsDataRef.current = collection
+      const stillVisible = trailsVisibleRef.current
+      syncTrailsOverlay(map, collection, stillVisible)
+      onTrailsStatusChange(stillVisible ? trailsStatusFromCollection(collection) : { state: 'idle' })
+    } catch (error) {
+      if (abortController.signal.aborted || !trailsRequestGateRef.current.isCurrent(requestId)) {
+        return
+      }
+      const stillVisible = trailsVisibleRef.current
+      syncTrailsOverlay(map, trailsDataRef.current, stillVisible && Boolean(trailsDataRef.current))
+      onTrailsStatusChange(stillVisible
+        ? {
+            state: 'error',
+            label: error instanceof Error ? error.message : 'Hiking trails are unavailable right now.',
+          }
+        : { state: 'idle' })
+    }
+  }, [onTrailsStatusChange])
+
+  useEffect(() => { trailsVisibleRef.current = isTrailsVisible }, [isTrailsVisible])
+  useEffect(() => { loadTrailsRef.current = loadVisibleTrails }, [loadVisibleTrails])
+
+  useEffect(() => {
+    const handleSnapshotRequest = async (event: Event) => {
+      const map = mapRef.current
+      const detail = (event as CustomEvent<{
+        requestId: string
+        mountain: { latitude: number; longitude: number }
+        slopeThresholdDegrees: number
+      }>).detail
+      if (!map || !detail) return
+
+      const previousView = {
+        center: map.getCenter(),
+        zoom: map.getZoom(),
+        bearing: map.getBearing(),
+        pitch: map.getPitch(),
+      }
+
+      try {
+        const center = { latitude: detail.mountain.latitude, longitude: detail.mountain.longitude }
+        const bounds = buildSnapshotBounds(center)
+        const container = map.getContainer()
+        const padding = buildSnapshotPadding(container.clientWidth, container.clientHeight)
+        const nextCamera = map.cameraForBounds(bounds, {
+          padding,
+          pitch: 45,
+          bearing: map.getBearing(),
+          maxZoom: 13.5,
+        })
+        if (nextCamera) {
+          map.jumpTo(nextCamera)
+        } else {
+          map.easeTo({ center: [center.longitude, center.latitude], pitch: 45, duration: 0 })
+        }
+        if (trailsVisibleRef.current) {
+          await loadVisibleTrails(true)
+        }
+        await waitForMapSnapshotReady(() => {
+          const trailsReady = !trailsVisibleRef.current || map.getZoom() < TRAILS_MIN_ZOOM || trailsDataRef.current !== null
+          const slopeReady = !slopeOverlayVisibleRef.current || slopeOverlayDataRef.current !== null
+          return mapIsReadyForEmailSnapshot(map) && trailsReady && slopeReady
+        })
+        const snapshotDataUrl = await renderEmailSnapshot(map.getCanvas(), detail.slopeThresholdDegrees)
+        window.dispatchEvent(new CustomEvent(EMAIL_SNAPSHOT_RESULT_EVENT, {
+          detail: { requestId: detail.requestId, snapshotDataUrl },
+        }))
+      } catch (error) {
+        window.dispatchEvent(new CustomEvent(EMAIL_SNAPSHOT_RESULT_EVENT, {
+          detail: {
+            requestId: detail.requestId,
+            snapshotDataUrl: null,
+            error: error instanceof Error ? error.message : 'Snapshot capture failed.',
+          },
+        }))
+      } finally {
+        map.easeTo({
+          center: previousView.center,
+          zoom: previousView.zoom,
+          bearing: previousView.bearing,
+          pitch: previousView.pitch,
+          duration: 0,
+        })
+      }
+    }
+
+    window.addEventListener(EMAIL_SNAPSHOT_REQUEST_EVENT, handleSnapshotRequest as EventListener)
+    return () => {
+      window.removeEventListener(EMAIL_SNAPSHOT_REQUEST_EVENT, handleSnapshotRequest as EventListener)
+    }
+  }, [loadVisibleTrails])
+
   useEffect(() => { snowfallVisibleRef.current = isSnowfallVisible }, [isSnowfallVisible])
   useEffect(() => { snowfallHourRef.current = snowfallHour }, [snowfallHour])
   useEffect(() => { loadSnowfallRef.current = loadVisibleSnowfall }, [loadVisibleSnowfall])
@@ -446,6 +716,7 @@ export function MapView({
   useEffect(() => {
     if (!isSnowfallVisible) {
       snowfallAbortRef.current?.abort()
+      trailsAbortRef.current?.abort()
       snowfallRequestGateRef.current.invalidate()
       onSnowfallStatusChange({ state: 'idle' })
       return
@@ -715,15 +986,21 @@ export function MapView({
       hash: true,
       cooperativeGestures: true,
       attributionControl: false,
+      canvasContextAttributes: { preserveDrawingBuffer: true },
     })
 
     map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right')
     map.addControl(new maplibregl.AttributionControl({ compact: false }), 'bottom-right')
 
     const handleMoveEnd = () => {
+      trailPopupRef.current?.remove()
       if (snowfallVisibleRef.current) {
         if (snowfallTimerRef.current) clearTimeout(snowfallTimerRef.current)
         snowfallTimerRef.current = setTimeout(() => { void loadSnowfallRef.current() }, 250)
+      }
+      if (trailsVisibleRef.current) {
+        if (trailsTimerRef.current) clearTimeout(trailsTimerRef.current)
+        trailsTimerRef.current = setTimeout(() => { void loadTrailsRef.current() }, TRAILS_DEBOUNCE_MS)
       }
       if (!slopeOverlayVisibleRef.current) {
         return
@@ -755,6 +1032,21 @@ export function MapView({
     }
 
     const handleMapClick = (event: maplibregl.MapMouseEvent) => {
+      const trailLayers = [TRAILS_LAYER_ID, TRAILS_LABEL_LAYER_ID].filter((layerId) => map.getLayer(layerId))
+      const trailFeatures = trailLayers.length
+        ? map.queryRenderedFeatures(event.point, { layers: trailLayers })
+        : []
+      const trailName = trailFeatures[0]?.properties?.name
+      if (typeof trailName === 'string' && trailName.trim().length > 0) {
+        event.preventDefault()
+        trailPopupRef.current?.remove()
+        trailPopupRef.current = new maplibregl.Popup({ closeButton: false, offset: 12 })
+          .setLngLat(event.lngLat)
+          .setText(trailName)
+          .addTo(map)
+        return
+      }
+
       const markerLayers = [INVESTIGATION_CIRCLE_LAYER_ID, INVESTIGATION_LABEL_LAYER_ID]
         .filter((layerId) => map.getLayer(layerId))
       const markerFeatures = markerLayers.length
@@ -786,10 +1078,12 @@ export function MapView({
       )
       focusInvestigationLocations(map, investigationLocationsRef.current)
       draftTerrainCenterRef.current = updateDraftTerrainCenterFromMap(map)
+      setMapCenterLabel(formatCoordinateLabel(map.getCenter().lat, map.getCenter().lng))
       syncTerrainBoundaryRef.current()
       syncSlopeOverlayRef.current(slopeThresholdRef.current)
       publishSlopeOverlayStatusRef.current()
       if (snowfallVisibleRef.current) void loadSnowfallRef.current()
+      if (trailsVisibleRef.current) void loadTrailsRef.current()
     })
 
     map.on('move', handleMove)
@@ -810,7 +1104,10 @@ export function MapView({
       map.off('click', handleMapClick)
       slopeAbortControllerRef.current?.abort()
       snowfallAbortRef.current?.abort()
+      trailsAbortRef.current?.abort()
       if (snowfallTimerRef.current) clearTimeout(snowfallTimerRef.current)
+      if (trailsTimerRef.current) clearTimeout(trailsTimerRef.current)
+      trailPopupRef.current?.remove()
       map.remove()
       mapRef.current = null
     }
@@ -839,6 +1136,23 @@ export function MapView({
 
     draftTerrainCenterRef.current = updateDraftTerrainCenterFromMap(map)
   }, [isSlopeOverlayVisible, syncCurrentSlopeOverlay, syncCurrentTerrainBoundary, updateDraftTerrainCenterFromMap])
+
+  useEffect(() => {
+    const map = mapRef.current
+
+    if (!map || !map.isStyleLoaded()) {
+      return
+    }
+
+    if (!isTrailsVisible) {
+      trailPopupRef.current?.remove()
+      syncTrailsOverlay(map, trailsDataRef.current, false)
+      onTrailsStatusChange({ state: 'idle' })
+      return
+    }
+
+    void loadVisibleTrails()
+  }, [isTrailsVisible, loadVisibleTrails, onTrailsStatusChange])
 
   useEffect(() => {
     const map = mapRef.current
@@ -878,6 +1192,7 @@ export function MapView({
     publishSlopeOverlayStatus()
   }, [
     isSlopeOverlayVisible,
+  isTrailsVisible,
     publishSlopeOverlayStatus,
     slopeSession,
     slopeThresholdDegrees,
@@ -978,6 +1293,7 @@ export function MapView({
   }, [
     ensureDraftTerrainCenter,
     isSlopeOverlayVisible,
+  isTrailsVisible,
     onSlopeOverlayStatusChange,
     onSlopeSessionAction,
     publishSlopeOverlayStatus,
@@ -1145,16 +1461,34 @@ export function MapView({
     }
   }, [isRadarPlaying, isRadarVisible, publishReadyStatus])
 
+  const focusSummary = buildMapFocusSummary(
+    investigationLocations,
+    selectedInvestigationMountainId,
+    terrainAnalysisCenter,
+    mapCenterLabel,
+  )
+  const activeOverlayLabels = [
+    isTerrainEnabled ? '3D' : null,
+    isHillshadeVisible ? 'Hillshade' : null,
+    isTrailsVisible ? 'Trails' : null,
+    isSlopeOverlayVisible ? `Slope ≥ ${Math.round(slopeThresholdDegrees)}°` : null,
+    isAvalancheOverlayVisible ? 'Avalanche' : null,
+    isRadarVisible ? 'Radar' : null,
+    isSnowfallVisible ? 'Snowfall' : null,
+  ].filter((value): value is string => Boolean(value))
+
   return (
     <section className="map-shell" aria-label="SnowScout terrain map">
       <div className="map-overlay-card">
-        <strong>Vermont focus</strong>
+        <strong>{focusSummary.title}</strong>
+        <span>{focusSummary.detail}</span>
         <span>Use right-drag or the compass to rotate the map.</span>
+        {activeOverlayLabels.length ? <div className="map-overlay-badges">{activeOverlayLabels.map((label) => <span key={label} className="map-overlay-badge">{label}</span>)}</div> : null}
         {isSlopeOverlayVisible ? (
           <span>
             {slopeSession.mode === 'locked'
-              ? `Terrain Slope only · slopes >= ${Math.round(slopeThresholdDegrees)}°`
-              : 'Terrain Slope preview stays centered while you pan and zoom.'}
+              ? `Terrain slope analysis centered on the active area · slopes ≥ ${Math.round(slopeThresholdDegrees)}°`
+              : 'Terrain slope preview stays centered while you pan and zoom.'}
           </span>
         ) : null}
         {isSlopeOverlayVisible && slopeOverlayStatus.areaLabel ? <span>{slopeOverlayStatus.areaLabel}</span> : null}
@@ -1175,5 +1509,6 @@ export function MapView({
     </section>
   )
 }
+
 
 

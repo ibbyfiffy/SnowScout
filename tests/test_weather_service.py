@@ -40,6 +40,7 @@ def build_open_meteo_payload() -> dict:
         "hourly_units": {
             "time": "iso8601",
             "snowfall": "inch",
+            "precipitation": "inch",
             "temperature_2m": "°F",
             "wind_speed_10m": "mph",
             "wind_direction_10m": "°",
@@ -52,6 +53,7 @@ def build_open_meteo_payload() -> dict:
                 "2026-11-04T02:00",
             ],
             "snowfall": [1.25, 0.5, 0.0],
+            "precipitation": [0.2, 0.1, 0.0],
             "temperature_2m": [28.0, 26.5, 24.0],
             "wind_speed_10m": [12.5, 18.0, 16.0],
             "wind_direction_10m": [220, 225, 230],
@@ -125,6 +127,7 @@ def test_fetch_forecast_aggregates_hourly_values(monkeypatch: pytest.MonkeyPatch
     assert response.temperature_summary.maximum == 28.0
     assert response.temperature_summary.average == 26.167
     assert len(response.hourly) == 3
+    assert response.hourly[0].precipitation == 0.2
 
 
 def test_fetch_forecast_handles_upstream_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -257,3 +260,17 @@ def test_grid_forecast_supports_maximum_grid_size(monkeypatch: pytest.MonkeyPatc
 
     assert len(response.features) == 25
     assert response.metadata.sampling_dimensions.total_requested_points == 25
+
+
+
+def test_fetch_forecast_requests_precipitation_series(monkeypatch: pytest.MonkeyPatch) -> None:
+    service = OpenMeteoWeatherService()
+    captured = {}
+
+    def fake_urlopen(request_object, timeout=None):
+        captured['url'] = request_object.full_url
+        return MockHttpResponse(build_open_meteo_payload())
+
+    monkeypatch.setattr('backend.app.weather_service.request.urlopen', fake_urlopen)
+    service.get_point_forecast(lat=44.42, lon=-72.85, hours=48)
+    assert 'hourly=snowfall%2Cprecipitation%2Ctemperature_2m%2Cwind_speed_10m%2Cwind_direction_10m%2Cwind_gusts_10m' in captured['url']

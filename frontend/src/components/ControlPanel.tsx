@@ -7,6 +7,7 @@ import { useState, type ReactNode } from 'react'
 import { AVALANCHE_OVERLAY_LEGEND, avalancheDangerColor } from '../lib/avalancheOverlay'
 import { formatAvalancheForecastSummary } from '../lib/avalancheForecastDisplay'
 import type { SnowfallOverlayState } from '../lib/snowfallOverlay'
+import type { TrailsOverlayState } from '../lib/trailsOverlay'
 import { SNOWFALL_RAMP, snowfallLegendGradient } from '../lib/snowfallOverlay'
 
 export type RadarTimelineFrame = {
@@ -98,6 +99,8 @@ export type RadarStatus = {
   state: 'idle' | 'loading' | 'ready' | 'error' | 'unavailable'
 }
 
+export type TrailsStatus = TrailsOverlayState
+
 export type SlopeOverlayStatus = {
   areaLabel?: string
   coverageLabel?: string
@@ -122,6 +125,7 @@ type ControlPanelProps = {
   isRadarPlaying: boolean
   isRadarVisible: boolean
   isSlopeOverlayVisible: boolean
+  isTrailsVisible: boolean
   radarStatus: RadarStatus
   selectedRadarFrameIndex: number
   slopeOverlayStatus: SlopeOverlayStatus
@@ -130,6 +134,7 @@ type ControlPanelProps = {
   isSnowfallVisible: boolean
   snowfallHour: number
   snowfallStatus: SnowfallOverlayState
+  trailsStatus: TrailsOverlayState
   onAnalyzeArea: () => void
   onAvalancheOverlayToggle: () => void
   onHillshadeToggle: () => void
@@ -139,6 +144,7 @@ type ControlPanelProps = {
   onSlopeOverlayToggle: () => void
   onSlopeThresholdChange: (nextThresholdDegrees: number) => void
   onTerrainToggle: () => void
+  onTrailsToggle: () => void
   onSnowfallToggle: () => void
   onSnowfallHourChange: (hour: number) => void
 }
@@ -167,6 +173,22 @@ function SwitchRow({ checked, label, onToggle }: SwitchRowProps) {
       </button>
     </div>
   )
+}
+
+function TrailsMeta({ isTrailsVisible, trailsStatus }: { isTrailsVisible: boolean; trailsStatus: TrailsOverlayState }) {
+  if (!isTrailsVisible) {
+    return null
+  }
+
+  if (trailsStatus.state === 'loading' || trailsStatus.state === 'error' || trailsStatus.state === 'zoomed-out') {
+    return <p className="radar-meta">{trailsStatus.label}</p>
+  }
+
+  if (trailsStatus.state !== 'ready') {
+    return null
+  }
+
+  return <p className="radar-meta">{trailsStatus.label} - OpenStreetMap contributors</p>
 }
 
 function RadarMeta({ isRadarVisible, radarStatus }: { isRadarVisible: boolean; radarStatus: RadarStatus }) {
@@ -386,6 +408,7 @@ export function ControlPanel({
   isRadarPlaying,
   isRadarVisible,
   isSlopeOverlayVisible,
+  isTrailsVisible,
   radarStatus,
   selectedRadarFrameIndex,
   slopeOverlayStatus,
@@ -394,6 +417,7 @@ export function ControlPanel({
   isSnowfallVisible,
   snowfallHour,
   snowfallStatus,
+  trailsStatus,
   onAnalyzeArea,
   onAvalancheOverlayToggle,
   onHillshadeToggle,
@@ -403,6 +427,7 @@ export function ControlPanel({
   onSlopeOverlayToggle,
   onSlopeThresholdChange,
   onTerrainToggle,
+  onTrailsToggle,
   onSnowfallToggle,
   onSnowfallHourChange,
 }: ControlPanelProps) {
@@ -436,80 +461,104 @@ export function ControlPanel({
       </AvalancheForecastSection>
       <AccordionSection title="Terrain" defaultOpen>
         <div className="control-group">
-          <SwitchRow label="3D view" checked={isTerrainEnabled} onToggle={onTerrainToggle} />
-          <SwitchRow
-            label="Hill shading"
-            checked={isHillshadeVisible}
-            onToggle={onHillshadeToggle}
-          />
-          <SwitchRow
-            label="Terrain Slope"
-            checked={isSlopeOverlayVisible}
-            onToggle={onSlopeOverlayToggle}
-          />
-          <div className="slope-threshold-block">
-            <div className="slope-threshold-row">
-              <span className="switch-row-label">Slope angle</span>
-              <span className="slope-threshold-value">≥ {slopeThresholdDegrees}°</span>
-            </div>
-            <input
-              className="slope-threshold-slider"
-              type="range"
-              min={0}
-              max={60}
-              step={1}
-              value={slopeThresholdDegrees}
-              onChange={(event) => onSlopeThresholdChange(Number(event.target.value))}
-              aria-label="Slope angle threshold in degrees"
-              aria-valuemin={0}
-              aria-valuemax={60}
-              aria-valuenow={slopeThresholdDegrees}
-              aria-valuetext={`${slopeThresholdDegrees} degrees`}
+          <div className="control-subgroup">
+            <p className="control-subgroup-title">Base map</p>
+            <SwitchRow label="3D view" checked={isTerrainEnabled} onToggle={onTerrainToggle} />
+            <SwitchRow
+              label="Hill shading"
+              checked={isHillshadeVisible}
+              onToggle={onHillshadeToggle}
+            />
+            <SwitchRow label="Trails" checked={isTrailsVisible} onToggle={onTrailsToggle} />
+            <TrailsMeta isTrailsVisible={isTrailsVisible} trailsStatus={trailsStatus} />
+          </div>
+
+          <div className="control-subgroup">
+            <p className="control-subgroup-title">Terrain analysis</p>
+            <SwitchRow
+              label="Terrain slope"
+              checked={isSlopeOverlayVisible}
+              onToggle={onSlopeOverlayToggle}
+            />
+            {isSlopeOverlayVisible ? (
+              <div className="slope-threshold-block">
+                <div className="slope-threshold-row">
+                  <span className="switch-row-label">Slope angle</span>
+                  <span className="slope-threshold-value">≥ {slopeThresholdDegrees}°</span>
+                </div>
+                <input
+                  className="slope-threshold-slider"
+                  type="range"
+                  min={0}
+                  max={60}
+                  step={1}
+                  value={slopeThresholdDegrees}
+                  onChange={(event) => onSlopeThresholdChange(Number(event.target.value))}
+                  aria-label="Slope angle threshold in degrees"
+                  aria-valuemin={0}
+                  aria-valuemax={60}
+                  aria-valuenow={slopeThresholdDegrees}
+                  aria-valuetext={`${slopeThresholdDegrees} degrees`}
+                />
+              </div>
+            ) : null}
+            <SlopeOverlayActions
+              isSlopeOverlayVisible={isSlopeOverlayVisible}
+              slopeSession={slopeSession}
+              onAnalyzeArea={onAnalyzeArea}
+            />
+            <SlopeOverlayMeta
+              isSlopeOverlayVisible={isSlopeOverlayVisible}
+              slopeOverlayStatus={slopeOverlayStatus}
+              slopeSession={slopeSession}
+            />
+            <SlopeOverlayStatistics
+              isSlopeOverlayVisible={isSlopeOverlayVisible}
+              slopeOverlayStatus={slopeOverlayStatus}
             />
           </div>
-          <SlopeOverlayActions
-            isSlopeOverlayVisible={isSlopeOverlayVisible}
-            slopeSession={slopeSession}
-            onAnalyzeArea={onAnalyzeArea}
-          />
-          <SlopeOverlayMeta
-            isSlopeOverlayVisible={isSlopeOverlayVisible}
-            slopeOverlayStatus={slopeOverlayStatus}
-            slopeSession={slopeSession}
-          />
-          <SlopeOverlayStatistics
-            isSlopeOverlayVisible={isSlopeOverlayVisible}
-            slopeOverlayStatus={slopeOverlayStatus}
-          />
-          <SwitchRow
-            label="Precipitation radar"
-            checked={isRadarVisible}
-            onToggle={onRadarToggle}
-          />
-          <RadarMeta isRadarVisible={isRadarVisible} radarStatus={radarStatus} />
-          <RadarTimeline
-            isRadarPlaying={isRadarPlaying}
-            radarStatus={radarStatus}
-            selectedRadarFrameIndex={selectedRadarFrameIndex}
-            onRadarFrameSelect={onRadarFrameSelect}
-            onRadarPlaybackToggle={onRadarPlaybackToggle}
-          />
-          <SwitchRow label="Snowfall Accumulation" checked={isSnowfallVisible} onToggle={onSnowfallToggle} />
-          {isSnowfallVisible ? (
-            <div className="snowfall-controls">
-              <label className="switch-row-label" htmlFor="snowfall-hour">Accumulation through hour {snowfallHour}</label>
-              <input id="snowfall-hour" className="radar-slider" type="range" min={0} max={72} step={1} value={snowfallHour}
-                onChange={(event) => onSnowfallHourChange(Number(event.target.value))} aria-label="Snowfall accumulation forecast hour" />
-              <div className="snowfall-legend" aria-label="Snowfall accumulation legend in inches">
-                <div className="snowfall-legend-bar" style={{ background: snowfallLegendGradient() }} />
-                <div className="radar-legend-labels">{SNOWFALL_RAMP.map((stop) => <span key={stop.value}>{stop.label}</span>)}</div>
+
+          <div className="control-subgroup">
+            <p className="control-subgroup-title">Weather overlays</p>
+            <SwitchRow
+              label="Precipitation radar"
+              checked={isRadarVisible}
+              onToggle={onRadarToggle}
+            />
+            <RadarMeta isRadarVisible={isRadarVisible} radarStatus={radarStatus} />
+            <RadarTimeline
+              isRadarPlaying={isRadarPlaying}
+              radarStatus={radarStatus}
+              selectedRadarFrameIndex={selectedRadarFrameIndex}
+              onRadarFrameSelect={onRadarFrameSelect}
+              onRadarPlaybackToggle={onRadarPlaybackToggle}
+            />
+            <SwitchRow label="Snowfall accumulation" checked={isSnowfallVisible} onToggle={onSnowfallToggle} />
+            {isSnowfallVisible ? (
+              <div className="snowfall-controls">
+                <label className="switch-row-label" htmlFor="snowfall-hour">Accumulation through hour {snowfallHour}</label>
+                <input
+                  id="snowfall-hour"
+                  className="radar-slider"
+                  type="range"
+                  min={0}
+                  max={72}
+                  step={1}
+                  value={snowfallHour}
+                  onChange={(event) => onSnowfallHourChange(Number(event.target.value))}
+                  aria-label="Snowfall accumulation forecast hour"
+                />
+                <div className="snowfall-legend" aria-label="Snowfall accumulation legend in inches">
+                  <div className="snowfall-legend-bar" style={{ background: snowfallLegendGradient() }} />
+                  <div className="radar-legend-labels">{SNOWFALL_RAMP.map((stop) => <span key={stop.value}>{stop.label}</span>)}</div>
+                </div>
+                <p className="radar-meta">Interpolated Open-Meteo model forecast; not an observation or high-resolution prediction.</p>
+                {snowfallStatus.state === 'loading' ? <p className="radar-meta" role="status">Loading regional snowfall forecast…</p> : null}
+                {['empty', 'error', 'rate-limited'].includes(snowfallStatus.state) ? <p className="radar-meta" role="status">{snowfallStatus.label}</p> : null}
+                {snowfallStatus.state === 'ready' ? <p className="radar-meta" role="status">{snowfallStatus.resolutionKm} km effective spacing · {snowfallStatus.source}{snowfallStatus.model ? ` · ${snowfallStatus.model}` : ''}{snowfallStatus.failedPoints ? ` · ${snowfallStatus.failedPoints} unavailable samples` : ''}</p> : null}
               </div>
-              <p className="radar-meta">Interpolated Open-Meteo model forecast; not an observation or high-resolution prediction.</p>
-              {snowfallStatus.state === 'loading' ? <p className="radar-meta" role="status">Loading regional snowfall forecast…</p> : null}
-              {['empty', 'error', 'rate-limited'].includes(snowfallStatus.state) ? <p className="radar-meta" role="status">{snowfallStatus.label}</p> : null}
-              {snowfallStatus.state === 'ready' ? <p className="radar-meta" role="status">{snowfallStatus.resolutionKm} km effective spacing · {snowfallStatus.source}{snowfallStatus.model ? ` · ${snowfallStatus.model}` : ''}{snowfallStatus.failedPoints ? ` · ${snowfallStatus.failedPoints} unavailable samples` : ''}</p> : null}
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </div>
       </AccordionSection>
     </div>

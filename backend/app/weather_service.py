@@ -1,6 +1,7 @@
 ﻿from __future__ import annotations
 
 import json
+from collections import Counter
 import math
 import socket
 import time
@@ -202,7 +203,7 @@ class OpenMeteoWeatherService:
     def _fetch_date_forecast_payload(self, *, mountain: Mountain) -> dict[str, Any]:
         query = parse.urlencode({
             "latitude": mountain.latitude, "longitude": mountain.longitude,
-            "hourly": "snowfall,temperature_2m,wind_speed_10m,wind_gusts_10m",
+            "hourly": "snowfall,precipitation,temperature_2m,wind_speed_10m,wind_gusts_10m,weather_code",
             "forecast_days": 16, "temperature_unit": "fahrenheit", "wind_speed_unit": "mph",
             "precipitation_unit": "inch", "timezone": "auto",
         })
@@ -519,6 +520,7 @@ class OpenMeteoWeatherService:
                 "hourly": ",".join(
                     [
                         "snowfall",
+                        "precipitation",
                         "temperature_2m",
                         "wind_speed_10m",
                         "wind_direction_10m",
@@ -592,6 +594,8 @@ class OpenMeteoWeatherService:
 
         time_values = self._expect_list(hourly, "time")
         snowfall_values = self._expect_list(hourly, "snowfall")
+        precipitation_payload = hourly.get("precipitation")
+        precipitation_values = precipitation_payload if isinstance(precipitation_payload, list) else [None] * len(time_values)
         temperature_values = self._expect_list(hourly, "temperature_2m")
         wind_speed_values = self._expect_list(hourly, "wind_speed_10m")
         wind_direction_values = self._expect_list(hourly, "wind_direction_10m")
@@ -600,6 +604,7 @@ class OpenMeteoWeatherService:
         series_lengths = {
             len(time_values),
             len(snowfall_values),
+            len(precipitation_values),
             len(temperature_values),
             len(wind_speed_values),
             len(wind_direction_values),
@@ -628,6 +633,7 @@ class OpenMeteoWeatherService:
                 time=str(time_values[index]),
                 temperature_2m=float(temperature_values[index]),
                 snowfall=normalized_snowfall[index],
+                precipitation=(float(precipitation_values[index]) if precipitation_values[index] is not None else None),
                 wind_speed_10m=float(wind_speed_values[index]),
                 wind_direction_10m=float(wind_direction_values[index]),
                 wind_gusts_10m=float(wind_gust_values[index]),
@@ -771,6 +777,38 @@ def get_weather_service() -> OpenMeteoWeatherService:
     return OpenMeteoWeatherService()
 
 
+_WEATHER_CODE_LABELS: dict[int, str] = {
+    0: "Clear",
+    1: "Mainly clear",
+    2: "Partly cloudy",
+    3: "Overcast",
+    45: "Fog",
+    48: "Rime fog",
+    51: "Light drizzle",
+    53: "Drizzle",
+    55: "Heavy drizzle",
+    56: "Light freezing drizzle",
+    57: "Freezing drizzle",
+    61: "Light rain",
+    63: "Rain",
+    65: "Heavy rain",
+    66: "Light freezing rain",
+    67: "Freezing rain",
+    71: "Light snow",
+    73: "Snow",
+    75: "Heavy snow",
+    77: "Snow grains",
+    80: "Light rain showers",
+    81: "Rain showers",
+    82: "Heavy rain showers",
+    85: "Light snow showers",
+    86: "Snow showers",
+    95: "Thunderstorm",
+    96: "Thunderstorm with hail",
+    99: "Heavy thunderstorm with hail",
+}
+
+
 def summarize_mountain_forecast(
     *, mountain: Mountain, payload: dict[str, Any], start_date: date, end_date: date
 ) -> MountainForecastResult:
@@ -779,19 +817,18 @@ def summarize_mountain_forecast(
     times = hourly.get("time") if isinstance(hourly.get("time"), list) else []
     limitations: list[str] = []
     selected: list[int] = []
+    local_dates: dict[int, date] = {}
     for index, stamp in enumerate(times):
         try:
             local_date = date.fromisoformat(str(stamp)[:10])
         except ValueError:
             continue
+        local_dates[index] = local_date
         if start_date <= local_date <= end_date:
             selected.append(index)
     if not selected:
         limitations.append("No hourly data was returned for the requested local calendar dates.")
-    available_dates = {
-        date.fromisoformat(str(times[index])[:10])
-        for index in selected
-    }
+    available_dates = {local_dates[index] for index in selected if index in local_dates}
     if selected and any(
         date.fromordinal(start_date.toordinal() + offset) not in available_dates
         for offset in range((end_date - start_date).days + 1)
@@ -816,10 +853,26 @@ def summarize_mountain_forecast(
             limitations.append(f"{key} has missing hourly values in the requested interval.")
         return values
 
+    def weather_code_series() -> list[int | None]:
+        series = hourly.get("weather_code")
+        if not isinstance(series, list):
+            return [None] * len(times)
+        values: list[int | None] = []
+        for value in series[:len(times)]:
+            try:
+                values.append(None if value is None else int(value))
+            except (TypeError, ValueError):
+                values.append(None)
+        if len(values) < len(times):
+            values.extend([None] * (len(times) - len(values)))
+        return values
+
     snowfall = numeric_series("snowfall")
+    precipitation = numeric_series("precipitation")
     wind = numeric_series("wind_speed_10m")
     gust = numeric_series("wind_gusts_10m")
     temperature = numeric_series("temperature_2m")
+    weather_codes = weather_code_series()
     normalized_snow: list[float | None] = []
     snow_unit = str(units.get("snowfall", "inch"))
     for value in snowfall:
@@ -831,15 +884,54 @@ def summarize_mountain_forecast(
             except WeatherServiceError:
                 limitations.append(f"Unsupported snowfall unit '{snow_unit}'.")
                 normalized_snow.append(None)
-    complete_snow = (
-        bool(selected)
-        and all(normalized_snow[i] is not None for i in selected)
-        and not any("outside the returned forecast interval" in limitation for limitation in limitations)
-    )
-    total = round(sum(normalized_snow[i] or 0 for i in selected), 3) if complete_snow else None
+
+    def is_complete(values: list[float | None]) -> bool:
+        return (
+            bool(selected)
+            and all(values[i] is not None for i in selected)
+            and not any("outside the returned forecast interval" in limitation for limitation in limitations)
+        )
+
     def selected_values(values: list[float | None]) -> list[float]:
         return [values[i] for i in selected if values[i] is not None]
+
+    def round_sum(values: list[float | None], indexes: list[int]) -> float | None:
+        picked = [values[index] for index in indexes]
+        if not picked or any(value is None for value in picked):
+            return None
+        return round(sum(float(value) for value in picked if value is not None), 3)
+
+    def describe_conditions(codes: list[int | None]) -> str | None:
+        usable = [code for code in codes if code is not None]
+        if not usable:
+            return None
+        code = sorted(Counter(usable).items(), key=lambda item: (-item[1], -item[0]))[0][0]
+        return _WEATHER_CODE_LABELS.get(code)
+
+    total = round(sum(normalized_snow[i] or 0 for i in selected), 3) if is_complete(normalized_snow) else None
+    precipitation_total = round(sum(precipitation[i] or 0 for i in selected), 3) if is_complete(precipitation) else None
     winds, gusts, temps = selected_values(wind), selected_values(gust), selected_values(temperature)
+
+    daily_weather: list[dict[str, str | float | None]] = []
+    for offset in range((end_date - start_date).days + 1):
+        day = date.fromordinal(start_date.toordinal() + offset)
+        day_indexes = [index for index in selected if local_dates.get(index) == day]
+        if not day_indexes:
+            continue
+        day_temps = [temperature[index] for index in day_indexes if temperature[index] is not None]
+        day_winds = [wind[index] for index in day_indexes if wind[index] is not None]
+        day_gusts = [gust[index] for index in day_indexes if gust[index] is not None]
+        daily_weather.append({
+            "date": day.isoformat(),
+            "snowfall_inches": round_sum(normalized_snow, day_indexes),
+            "precipitation_inches": round_sum(precipitation, day_indexes),
+            "temperature_min_f": round(min(day_temps), 2) if day_temps else None,
+            "temperature_max_f": round(max(day_temps), 2) if day_temps else None,
+            "peak_wind_mph": round(max(day_winds), 2) if day_winds else None,
+            "peak_gust_mph": round(max(day_gusts), 2) if day_gusts else None,
+            "conditions": describe_conditions([weather_codes[index] for index in day_indexes]),
+        })
+
     if selected and not (start_date <= date.fromisoformat(str(times[selected[0]])[:10])):
         limitations.append("Requested interval begins before available forecast data.")
     return MountainForecastResult(
@@ -850,10 +942,12 @@ def summarize_mountain_forecast(
         actual_end_time=str(times[selected[-1]]) if selected else None,
         timezone=str(payload.get("timezone")) if payload.get("timezone") else None,
         snowfall_total_inches=total,
+        precipitation_total_inches=precipitation_total,
         peak_wind_mph=round(max(winds), 2) if winds else None,
         peak_gust_mph=round(max(gusts), 2) if gusts else None,
         temperature_min_f=round(min(temps), 2) if temps else None,
         temperature_max_f=round(max(temps), 2) if temps else None,
+        daily_weather=daily_weather,
         source="Open-Meteo Forecast API", model=str(payload.get("model")) if payload.get("model") else None,
         limitations=list(dict.fromkeys(limitations)), elevation_m=mountain.elevation_m,
         destination_type=mountain.destination_type, coordinate_type=mountain.coordinate_type,

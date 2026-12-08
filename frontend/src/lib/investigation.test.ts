@@ -10,6 +10,7 @@ import {
   type InvestigationResponse,
 } from './investigation.ts'
 import { investigationMetricText } from './investigationDisplay.ts'
+import { avalancheSelectionForLocation, investigationAvalancheSummary } from './investigationAvalanche.ts'
 import { terrainSelectionForLocation } from './investigationTerrain.ts'
 
 const context: InvestigationContext = {
@@ -36,9 +37,9 @@ const location: InvestigationLocation = {
   ranked_metric: 'snowfall', ranked_value: 4.25,
   requested_start_date: '2026-11-21', requested_end_date: '2026-11-22',
   actual_start_time: '2026-11-21T00:00', actual_end_time: '2026-11-22T23:00',
-  timezone: 'America/New_York', snowfall_total_inches: 4.25,
+  timezone: 'America/New_York', snowfall_total_inches: 4.25, precipitation_total_inches: 0.75,
   peak_wind_mph: 22, peak_gust_mph: 35, temperature_min_f: 12,
-  temperature_max_f: 24, source: 'Open-Meteo Forecast API',
+  temperature_max_f: 24, daily_weather: [], source: 'Open-Meteo Forecast API',
   source_url: 'https://api.open-meteo.com/v1/forecast', model: null,
   limitations: [], provenance: null, elevation_m: null, weather_details_loaded: true,
   destination_type: 'mountain_summit', coordinate_type: 'summit',
@@ -48,6 +49,13 @@ const location: InvestigationLocation = {
   terrain_study_area_km2: null, terrain_threshold_area_km2: null,
   terrain_threshold_percent: null, terrain_coverage_percent: null,
   terrain_rank_metric: null,
+  avalanche_analysis_status: 'not_requested', avalanche_analysis_error: null,
+  avalanche_zone_name: null, avalanche_center_name: null,
+  avalanche_danger_level: null, avalanche_danger_label: null,
+  avalanche_validity_status: null, avalanche_issued_at: null,
+  avalanche_expires_at: null, avalanche_bulletin_url: null,
+  avalanche_center_url: null, avalanche_matching_zones: [],
+  avalanche_shared_dataset_retrieved_at: null,
 }
 
 function response(locations: InvestigationLocation[] = [location]): InvestigationResponse {
@@ -124,4 +132,30 @@ test('terrain result selection activates its exact center and investigation thre
     thresholdDegrees: 35,
   })
   assert.equal(terrainSelectionForLocation(location), null)
+})
+
+
+test('avalanche result selection and summary reuse official bulletin states', () => {
+  const current = {
+    ...location,
+    avalanche_analysis_status: 'current' as const,
+    avalanche_zone_name: 'Mount Washington Avalanche Center',
+    avalanche_center_name: 'MWAC',
+    avalanche_danger_level: 3,
+    avalanche_danger_label: 'Considerable',
+    avalanche_validity_status: 'current' as const,
+    avalanche_bulletin_url: 'https://example.test/bulletin',
+  }
+  assert.deepEqual(avalancheSelectionForLocation(current), {
+    location: { latitude: location.latitude, longitude: location.longitude },
+  })
+  const summary = investigationAvalancheSummary(current)
+  assert.equal(summary?.headline, 'Official danger: Level 3 — Considerable')
+  assert.match(summary?.detail ?? '', /current/)
+
+  const outOfCoverage = { ...location, avalanche_analysis_status: 'out_of_coverage' as const }
+  assert.deepEqual(avalancheSelectionForLocation(outOfCoverage), {
+    location: { latitude: location.latitude, longitude: location.longitude },
+  })
+  assert.match(investigationAvalancheSummary(outOfCoverage)?.headline ?? '', /No official avalanche forecast zone/)
 })

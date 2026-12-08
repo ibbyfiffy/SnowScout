@@ -1,11 +1,42 @@
-# SnowScout handoff
+﻿# SnowScout Handoff
 
-- Verified checkpoint: Git checkpoint `f71dbf0` (Phase 2B restart point).
-- Completed foundation: React/FastAPI app, MapLibre terrain modes and hillshade, Open-Meteo point/grid forecasts, Terrain Slope, RainViewer radar, and official avalanche forecast overlay.
-- AI-01: deterministic curated New Hampshire mountain registry, search/filter endpoint, and inclusive mountain-local date-range comparisons using Open-Meteo forecasts.
-- AI-02: `POST /api/investigate` uses OpenAI Responses API tool calling. Configure server-side `OPENAI_API_KEY`; optional `OPENAI_MODEL` defaults to `gpt-4.1-mini`. The browser owns conversation context in React memory; refresh resets it. Ranking and weather values remain deterministic and grounded in service results.
-- AI-03: sidebar investigation conversation, structured weather results, selectable MapLibre markers, and result camera framing are implemented.
-- Snowfall Accumulation: Open-Meteo hourly snowfall samples render as a buffered viewport raster for forecast hours 0–72. The target spacing is 5 km, with a 96-point cap, concurrency 6, adaptive coarsening reported in the UI, and cached hourly data for slider changes. The fixed legend/ramp spans 0–24+ inches; zero and missing coverage are transparent.
-- Radar and snowfall are mutually exclusive. Each keeps its timeline selection when switched; radar animation and stale requests stop when disabled.
-- Last reported verification: backend pytest 69 passed (12 warnings); frontend tests 38 passed; frontend lint, production build, and `git diff --check` passed. Build may report a large JavaScript chunk warning.
-- Remaining limitations: registry currently covers New Hampshire; weather values are Open-Meteo model estimates at registry/sample coordinates, and the snowfall surface is interpolated model output rather than an observation or high-resolution prediction. OpenAI investigation requires a configured server key.
+## Project Snapshot
+
+SnowScout is a React + TypeScript + Vite frontend with a FastAPI backend for mountain-condition investigations. The current build includes weather, snowfall, terrain slope analysis, avalanche integration, AI investigations, trails, parking lookup, and email briefing delivery.
+
+## Working Features
+
+- `GET /health`
+- `GET /api/weather/point`, `GET /api/weather/grid`, `GET /api/weather/snowfall-grid`, `GET /api/weather/mountains/compare`
+- `GET /api/terrain/slope-grid`
+- `GET /api/avalanche/forecasts`
+- `GET /api/trails`, `GET /api/parking/nearest`
+- `POST /api/investigate`, `POST /api/investigate/weather`
+- `POST /api/email-briefing/prepare`, `POST /api/email-briefing/send`
+
+## Operational Notes
+
+- AI investigation requires server-side `OPENAI_API_KEY`; frontend never receives the key.
+- Email briefing uses Gmail SMTP configuration and is gated by `EMAIL_BRIEFING_ENABLED`.
+- Parking and trails use Overpass / OSM and can be unavailable or sparse by region.
+- Avalanche information must preserve official source links, validity notices, and safety disclaimers.
+- Snapshot capture temporarily changes map state and then restores the previous overlay and terrain-analysis settings.
+
+## Latest Verification
+
+- Backend: `173 passed`
+- Frontend tests: `55 passed`
+- Frontend lint: passed
+- Frontend production build: passed
+
+## Known Non-Blocking Issues
+
+- Backend deprecation warnings from test dependencies/helpers
+- Frontend Vite chunk-size warning during production build
+- OSM and avalanche availability still depend on upstream services
+
+## Safe Next Steps
+
+- Manually verify browser flows for AI investigations, trails visibility, avalanche links, parking output, and email snapshot restoration
+- Keep credentials in local/server environment configuration only
+- Do not enable public email sending without deployment-side monitoring and abuse controls

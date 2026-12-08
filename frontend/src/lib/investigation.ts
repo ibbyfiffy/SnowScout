@@ -34,10 +34,12 @@ export type InvestigationLocation = {
   actual_end_time: string | null
   timezone: string | null
   snowfall_total_inches: number | null
+  precipitation_total_inches: number | null
   peak_wind_mph: number | null
   peak_gust_mph: number | null
   temperature_min_f: number | null
   temperature_max_f: number | null
+  daily_weather: Array<Record<string, string | number | null>>
   source: string
   source_url: string | null
   model: string | null
@@ -58,6 +60,19 @@ export type InvestigationLocation = {
   terrain_threshold_percent: number | null
   terrain_coverage_percent: number | null
   terrain_rank_metric: InvestigationTerrainMetric | null
+  avalanche_analysis_status: 'not_requested' | 'current' | 'expired' | 'missing' | 'invalid' | 'unrated' | 'out_of_coverage' | 'ambiguous' | 'unavailable'
+  avalanche_analysis_error: string | null
+  avalanche_zone_name: string | null
+  avalanche_center_name: string | null
+  avalanche_danger_level: number | null
+  avalanche_danger_label: string | null
+  avalanche_validity_status: 'current' | 'expired' | 'missing' | 'invalid' | null
+  avalanche_issued_at: string | null
+  avalanche_expires_at: string | null
+  avalanche_bulletin_url: string | null
+  avalanche_center_url: string | null
+  avalanche_matching_zones: string[]
+  avalanche_shared_dataset_retrieved_at: string | null
 }
 
 export type InvestigationResponse = {

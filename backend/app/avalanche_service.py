@@ -11,11 +11,18 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import ValidationError
 
-from .avalanche_models import AvalancheForecastCollection
+from .avalanche_models import AvalancheForecastCollection, AvalancheZoneFeature
 
 AVALANCHE_API_URL = 'https://api.avalanche.org/v2/public/products/map-layer'
 AVALANCHE_CACHE_TTL_SECONDS = 60 * 60
 AVALANCHE_TIMEOUT_SECONDS = 15
+
+
+def _clean_optional_text(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip()
+    return cleaned or None
 
 
 class AvalancheServiceError(Exception):
@@ -111,13 +118,13 @@ def normalize_avalanche_payload(
                 'center_id': properties.get('center_id'),
                 'center_name': properties.get('center'),
                 'danger_level': danger_level,
-                'danger_label': properties.get('danger') if isinstance(properties.get('danger'), str) else None,
+                'danger_label': _clean_optional_text(properties.get('danger')),
                 'status': status,
                 'validity_status': validity_status,
                 'issued_at': issued_at,
                 'expires_at': expires_at,
-                'bulletin_url': properties.get('link'),
-                'center_url': properties.get('center_link'),
+                'bulletin_url': _clean_optional_text(properties.get('link')),
+                'center_url': _clean_optional_text(properties.get('center_link')),
             },
         })
 
@@ -149,6 +156,80 @@ def _normalize_timestamp(value: Any, timezone_name: Any) -> tuple[str | None, bo
         return parsed.astimezone(timezone.utc).isoformat().replace('+00:00', 'Z'), False
     except (ValueError, TypeError, OverflowError):
         return None, True
+
+
+def match_avalanche_forecasts(
+    longitude: float,
+    latitude: float,
+    features: list[AvalancheZoneFeature],
+) -> list[AvalancheZoneFeature]:
+    matches: list[AvalancheZoneFeature] = []
+    for feature in features:
+        polygons = [feature.geometry.coordinates] if feature.geometry.type == 'Polygon' else feature.geometry.coordinates
+        if any(_point_in_polygon((longitude, latitude), polygon) for polygon in polygons):
+            matches.append(feature)
+    return matches
+
+
+def _point_in_polygon(point: tuple[float, float], rings: list[list[list[float]]]) -> bool:
+    if not rings or not _point_in_ring(point, rings[0]):
+        return False
+    for hole in rings[1:]:
+        if _point_in_ring(point, hole):
+            return False
+    return True
+
+
+def _point_in_ring(point: tuple[float, float], ring: list[list[float]]) -> bool:
+    longitude, latitude = point
+    unwrapped_ring = _unwrap_ring_longitudes(ring, longitude)
+    inside = False
+    for index, (xi, yi) in enumerate(unwrapped_ring):
+        xj, yj = unwrapped_ring[index - 1]
+        if _is_point_on_segment(longitude, latitude, xi, yi, xj, yj):
+            return True
+        crosses_latitude = (yi > latitude) != (yj > latitude)
+        if crosses_latitude and longitude < ((xj - xi) * (latitude - yi)) / (yj - yi) + xi:
+            inside = not inside
+    return inside
+
+
+def _unwrap_ring_longitudes(ring: list[list[float]], reference_longitude: float) -> list[tuple[float, float]]:
+    if not ring:
+        return []
+    first_longitude = _shift_longitude_near(ring[0][0], reference_longitude)
+    unwrapped: list[tuple[float, float]] = [(first_longitude, ring[0][1])]
+    for longitude, latitude, *_ in ring[1:]:
+        unwrapped.append((_shift_longitude_near(longitude, unwrapped[-1][0]), latitude))
+    return unwrapped
+
+
+def _shift_longitude_near(longitude: float, reference_longitude: float) -> float:
+    shifted = longitude
+    while shifted - reference_longitude > 180:
+        shifted -= 360
+    while shifted - reference_longitude < -180:
+        shifted += 360
+    return shifted
+
+
+def _is_point_on_segment(
+    longitude: float,
+    latitude: float,
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+) -> bool:
+    cross = (longitude - x1) * (y2 - y1) - (latitude - y1) * (x2 - x1)
+    if abs(cross) > 1e-10:
+        return False
+    return (
+        longitude >= min(x1, x2) - 1e-10
+        and longitude <= max(x1, x2) + 1e-10
+        and latitude >= min(y1, y2) - 1e-10
+        and latitude <= max(y1, y2) + 1e-10
+    )
 
 
 _avalanche_service = AvalancheOrgService()

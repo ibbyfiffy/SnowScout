@@ -8,6 +8,9 @@ from pydantic import BaseModel, Field
 Metric = Literal["snowfall", "wind_speed", "wind_gust", "temperature_min", "temperature_max"]
 TerrainMetric = Literal["average_slope", "maximum_slope", "valid_area", "threshold_area", "threshold_percent"]
 SelectionMode = Literal["general", "ski_resort", "summit"]
+AvalancheAnalysisStatus = Literal[
+    "not_requested", "current", "expired", "missing", "invalid", "unrated", "out_of_coverage", "ambiguous", "unavailable",
+]
 
 
 class InvestigationContext(BaseModel):
@@ -53,10 +56,12 @@ class InvestigationLocation(BaseModel):
     actual_end_time: str | None
     timezone: str | None
     snowfall_total_inches: float | None
+    precipitation_total_inches: float | None = None
     peak_wind_mph: float | None
     peak_gust_mph: float | None
     temperature_min_f: float | None
     temperature_max_f: float | None
+    daily_weather: list[dict[str, str | float | None]] = Field(default_factory=list)
     source: str
     source_url: str | None = None
     model: str | None
@@ -77,6 +82,19 @@ class InvestigationLocation(BaseModel):
     terrain_threshold_percent: float | None = None
     terrain_coverage_percent: float | None = None
     terrain_rank_metric: TerrainMetric | None = None
+    avalanche_analysis_status: AvalancheAnalysisStatus = "not_requested"
+    avalanche_analysis_error: str | None = None
+    avalanche_zone_name: str | None = None
+    avalanche_center_name: str | None = None
+    avalanche_danger_level: int | None = Field(default=None, ge=1, le=5)
+    avalanche_danger_label: str | None = None
+    avalanche_validity_status: Literal["current", "expired", "missing", "invalid"] | None = None
+    avalanche_issued_at: str | None = None
+    avalanche_expires_at: str | None = None
+    avalanche_bulletin_url: str | None = None
+    avalanche_center_url: str | None = None
+    avalanche_matching_zones: list[str] = Field(default_factory=list, max_length=5)
+    avalanche_shared_dataset_retrieved_at: str | None = None
 
 
 class InvestigationResponse(BaseModel):

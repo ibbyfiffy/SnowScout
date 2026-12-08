@@ -1,4 +1,4 @@
-import type { Feature, FeatureCollection, Point } from 'geojson'
+﻿import type { Feature, FeatureCollection, Point } from 'geojson'
 import type { CircleLayerSpecification, GeoJSONSource, Map, SymbolLayerSpecification } from 'maplibre-gl'
 import type { InvestigationLocation } from './investigation'
 
@@ -17,7 +17,7 @@ export type InvestigationPoint = Feature<Point, InvestigationPointProperties>
 export type InvestigationCollection = FeatureCollection<Point, InvestigationPointProperties>
 
 export function formatInvestigationMetric(location: InvestigationLocation): string {
-  if (location.ranked_metric === null || location.ranked_value === null) return 'No forecast requested'
+  if (location.ranked_metric === null || location.ranked_value === null) return ''
   const value = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(location.ranked_value)
   switch (location.ranked_metric) {
     case 'snowfall': return `Snowfall ${value} in`
@@ -74,7 +74,7 @@ export function syncInvestigationOverlay(
       type: 'symbol',
       source: INVESTIGATION_SOURCE_ID,
       layout: {
-        'text-field': ['concat', ['get', 'name'], '\n', ['get', 'label']],
+        'text-field': ['case', ['==', ['get', 'label'], ''], ['get', 'name'], ['concat', ['get', 'name'], '\n', ['get', 'label']]],
         'text-font': ['Open Sans Regular'],
         'text-size': 11,
         'text-offset': [0, 1.4],

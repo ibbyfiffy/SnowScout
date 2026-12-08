@@ -87,7 +87,8 @@ def test_normal_investigation_uses_tool_data_and_returns_structured_locations(mo
     ]
     monkeypatch.setattr(OpenAIInvestigationAgent, "_create_response", lambda *args, **kwargs: outputs.pop(0))
     response = agent.investigate(message="Which has lower wind?", context=InvestigationContext())
-    assert response.answer.startswith("Open-Meteo forecast comparison")
+    assert "## Weather" in response.answer
+    assert "peak sustained wind" in response.answer
     assert len(response.locations) == 2
     assert [item.rank for item in response.locations] == [1, 1]
     assert response.locations[0].ranked_value == 10.0
@@ -234,7 +235,7 @@ def test_zero_snowfall_is_reported_as_a_tie():
     ranked = rank_results(zero_results, metric="snowfall", direction="descending")
     answer = OpenAIInvestigationAgent._compose_answer("", ranked, [])
     assert all(item.rank == 1 for item in ranked)
-    assert "tied at 0 inches" in answer
+    assert "tied at **0 in** forecast snowfall" in answer
     assert "1. " not in answer and "2. " not in answer
 
 
@@ -370,7 +371,8 @@ def test_discovery_only_answer_uses_gnis_terminology():
         "discover_mountains", {"state": "NH", "limit": 3}, InvestigationContext(),
     )[1]
     answer = OpenAIInvestigationAgent._compose_answer("", location, [])
-    assert answer.startswith("OpenSkiData ski resort matches:")
+    assert answer.startswith("## Matches")
+    assert "ski resort" in answer
     assert "Curated registry" not in answer
 
 

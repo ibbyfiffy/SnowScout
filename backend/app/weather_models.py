@@ -25,6 +25,7 @@ class ForecastWindow(BaseModel):
 
 class WeatherUnits(BaseModel):
     temperature: str = Field(description="Temperature unit used in hourly entries.")
+    precipitation: str = Field(default="inch", description="Precipitation unit used in hourly entries.")
     wind_speed: str = Field(description="Wind speed unit used in hourly entries.")
     wind_direction: str = Field(description="Wind direction unit used in hourly entries.")
     wind_gust: str = Field(description="Wind gust unit used in hourly entries.")
@@ -37,6 +38,7 @@ class HourlyForecastEntry(BaseModel):
     time: str
     temperature_2m: float
     snowfall: float
+    precipitation: float | None = None
     wind_speed_10m: float
     wind_direction_10m: float
     wind_gusts_10m: float
@@ -75,10 +77,12 @@ class MountainForecastResult(BaseModel):
     actual_end_time: str | None
     timezone: str | None
     snowfall_total_inches: float | None
+    precipitation_total_inches: float | None = None
     peak_wind_mph: float | None
     peak_gust_mph: float | None
     temperature_min_f: float | None
     temperature_max_f: float | None
+    daily_weather: list[dict[str, str | float | None]] = Field(default_factory=list)
     source: str
     model: str | None
     limitations: list[str]
