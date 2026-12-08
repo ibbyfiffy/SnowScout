@@ -6,6 +6,12 @@ SnowScout combines deterministic backend services with a constrained LLM orchest
 
 > Safety: SnowScout is an educational planning aid, not a navigation tool, avalanche forecast authority, or substitute for professional judgment and official local guidance.
 
+## Release
+
+- Current release: `v1.0.0`
+- Repository: `https://github.com/ibbyfiffy/SnowScout.git`
+- Verified release checks on December 8, 2026: `180` backend tests passed, `55` frontend tests passed, `235` total automated tests passed, frontend lint passed, and production build passed.
+
 ## Features
 
 - Interactive 2D/3D mountain map with terrain, hillshade, weather, avalanche, slope, and trails overlays
@@ -14,7 +20,8 @@ SnowScout combines deterministic backend services with a constrained LLM orchest
 - Official Avalanche.org bulletin retrieval, zone matching, links, validity windows, and safety disclaimers
 - AI investigation assistant with intent classification, destination resolution, structured comparisons, and Markdown rendering
 - OSM/Overpass hiking trails overlay and nearest mapped public trailhead parking lookup
-- Email mountain briefing with validated recipients, reusable parking lookup, and inline/downloadable map snapshot
+- Email mountain briefing with recipient validation, cooldowns, duplicate-send protection, structured mountain summaries, and parking context
+- Map snapshot capture for email briefings that centers the resolved summit, enables terrain and trails, includes the 5 x 5 km slope analysis overlay, and embeds the image inline while preserving a downloadable PNG attachment
 
 ## Architecture
 
@@ -51,6 +58,8 @@ flowchart LR
 - RainViewer for radar imagery
 - Local USGS GNIS summit data and local ski resort data for destination resolution
 - Browser-rendered DEM terrain and hillshade sources configured in the existing map UI
+
+The bundled GNIS summit database currently contains `68,693` summit records across the 50 U.S. states. The imported GNIS Domestic Names summit dataset does not include elevations, so many summit elevations remain unavailable unless SnowScout can supply them from existing local destination data.
 
 ## Local Setup
 
@@ -102,10 +111,10 @@ Start FastAPI:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
-uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
+uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ```
 
-When `frontend/dist` exists, FastAPI serves the React app at `/` and keeps all `/api/*`, `/docs`, `/redoc`, and `/openapi.json` routes available. The frontend uses relative API requests, so same-origin production hosting works without changing the existing Vite development flow.
+Open `http://127.0.0.1:8000` in the browser. When `frontend/dist` exists, FastAPI serves the React app at `/` and keeps all `/api/*`, `/docs`, `/redoc`, and `/openapi.json` routes available. The frontend uses relative API requests in production, while preserving the existing Vite development workflow.
 
 ## Environment Variables
 
@@ -140,9 +149,19 @@ VITE_API_BASE_URL=/api
 
 `OPENAI_API_KEY` is only required for AI investigation endpoints. Weather, terrain, avalanche, trails, parking, and map features remain available without it. If the key is missing, AI investigation requests return a clear server configuration error.
 
+- OpenAI API key setup: [OpenAI Help Center — Where do I find my OpenAI API Key?](https://help.openai.com/en/articles/4936850-where-do-i-find-my-openai-api-key)
+- OpenAI key safety guidance: [OpenAI Help Center — Keeping your OpenAI account secure](https://help.openai.com/en/articles/8304786-keeping-your-openai-account-secure)
+
 ### Gmail SMTP setup
 
 Email briefing is optional and disabled by default. To enable it, set `EMAIL_BRIEFING_ENABLED=true` and provide `SMTP_EMAIL` plus `SMTP_APP_PASSWORD`. If email is disabled or credentials are missing, SnowScout returns a clear optional-feature error instead of affecting the rest of the app.
+
+- Gmail App Password setup: [Google Account Help — Sign in with app passwords](https://support.google.com/accounts/answer/185833?hl=en)
+- Gmail App Password troubleshooting: [Google Account Help — Use or fix App password](https://support.google.com/accounts/answer/2461835?hl=en)
+
+### Costs and credentials
+
+SnowScout does not bundle paid provider access. Each user is responsible for supplying and funding their own OpenAI API key and, if they enable email delivery, their own Gmail account credentials and app password. OpenAI API usage may incur token-based charges, and email delivery depends on the limits and policies of the configured Google account.
 
 ## Example Prompts
 
@@ -164,15 +183,16 @@ python -m pytest -q
 Frontend:
 
 ```powershell
-npm test --prefix .\frontend -- --runInBand
+npm test --prefix .\frontend
 npm run lint --prefix .\frontend
 npm run build --prefix .\frontend
 ```
 
 Verified on December 8, 2026:
 
-- Backend: `173 passed`
+- Backend: `180 passed`
 - Frontend tests: `55 passed`
+- Total automated tests: `235 passed`
 - Frontend lint: passed
 - Frontend production build: passed
 
@@ -183,6 +203,8 @@ Verified on December 8, 2026:
 - Avalanche coverage depends on official bulletin availability, validity, and geographic zone coverage.
 - Trails and parking are mapped OSM features; SnowScout does not verify access, connectivity, or real-time availability.
 - Email sending is optional and disabled by default.
+- Many GNIS summit records do not include elevations in the source dataset, so some destination elevations remain unavailable.
+- Regional discovery and ranking results represent the best results among analyzed candidates, not exhaustive statewide or nationwide coverage.
 - Large frontend bundles currently trigger a non-blocking Vite chunk-size warning during production build.
 
 ## Data Attribution
@@ -202,3 +224,9 @@ SnowScout surfaces third-party data and should preserve source links and disclai
 - Validate and sanitize all user input and rendered Markdown.
 - Do not expose raw provider errors, secrets, or internal logs to clients.
 - Review outbound email policies, cooldowns, and duplicate-send protections before enabling public email delivery.
+
+## Future Development
+
+- Expanded destination coverage and more nuanced regional discovery
+- Smaller frontend bundles and additional deployment hardening
+- Optional Windows desktop distribution for offline-friendly demos and coursework review
